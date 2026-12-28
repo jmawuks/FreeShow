@@ -1,7 +1,21 @@
 # Starts this FreeShow build on a COPY of your FreeShow data, so the installed version is left alone.
 # The copy is made the first time. Delete the "FreeShow-Test" folder in your user folder to start over.
-param([string]$Exe = (Join-Path $PSScriptRoot "FreeShow.exe"), [string]$TestRoot = (Join-Path $HOME "FreeShow-Test"))
+# In a source checkout this starts the built source ("npm run build" first). Use -CopyOnly to only make the copy.
+param([string]$Exe = (Join-Path $PSScriptRoot "FreeShow.exe"), [string]$TestRoot = (Join-Path $HOME "FreeShow-Test"), [switch]$CopyOnly)
 $ErrorActionPreference = "Stop"
+
+$appArguments = @()
+$workingFolder = Split-Path $Exe
+$sourceRoot = Split-Path (Split-Path $PSScriptRoot)
+if (-not (Test-Path $Exe) -and (Test-Path (Join-Path $sourceRoot "package.json"))) {
+    $Exe = Join-Path $sourceRoot "node_modules\electron\dist\electron.exe"
+    $appArguments += "`"$sourceRoot`""
+    $workingFolder = $sourceRoot
+}
+if (-not $CopyOnly -and -not (Test-Path $Exe)) {
+    Write-Host "Could not find $Exe"
+    exit 1
+}
 
 if (Get-Process -Name "FreeShow" -ErrorAction SilentlyContinue) {
     Write-Host "FreeShow is already running. Close it first, then start this again."
@@ -58,5 +72,10 @@ if (-not (Test-Path $ready)) {
     }
 }
 
+if ($CopyOnly) { exit 0 }
+
 $env:FS_MOCK_STORE_PATH = $testConfig
-Start-Process $Exe
+$env:NODE_ENV = "production"
+# the browser profile (cache, local storage) is also kept apart from the installed version
+$appArguments += "--user-data-dir=`"$(Join-Path $TestRoot "Browser")`""
+Start-Process $Exe -ArgumentList $appArguments -WorkingDirectory $workingFolder

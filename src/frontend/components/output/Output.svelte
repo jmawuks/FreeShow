@@ -408,7 +408,8 @@
                     pendingSlideRemounts = 0
                 }
             },
-            slide ? updateLinesTime : 0
+            // only styles splitting slides into lines have to wait for the "line" value of all outputs
+            slide && Number(currentStyle.lines || 0) ? updateLinesTime : 0
         )
     }
 </script>
