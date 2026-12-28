@@ -146,7 +146,7 @@ const receiveOUTPUTasMAIN: any = {
         })
         if (autoSave) save()
     },
-    REQUEST_DATA_MAIN: () => sendInitialOutputData(),
+    REQUEST_DATA_MAIN: (data: { windowId?: number } | null) => sendInitialOutputData(data?.windowId),
     MAIN_LOG: (msg: any) => console.info(msg),
     ALERT_MAIN: (data: string) => {
         if (!data) return

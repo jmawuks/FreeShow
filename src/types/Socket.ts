@@ -5,6 +5,8 @@ export interface Message {
 
     name?: string
     path?: string
+
+    windowId?: number // only for this window (webContents id)
 }
 
 export type Clients = "REMOTE" | "STAGE" | "CONTROLLER" | "OUTPUT_STREAM"

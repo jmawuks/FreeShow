@@ -52,6 +52,8 @@ export class OutputHelper {
 
         if (msg.channel === "MEDIA_SOURCE_READY") return MediaLayers.sourceReady(_e.sender)
         if (msg.channel === "RENDER_BUSY") return OutputHelper.Lifecycle.pageBusy(_e.sender, msg.data)
+        // a new window gets the initial data alone, instead of every window loading everything again
+        if (msg.channel === "REQUEST_DATA_MAIN") return toApp(OUTPUT, { ...msg, data: { windowId: _e.sender.id } })
         if (msg.channel.includes("MAIN")) return toApp(OUTPUT, msg)
         if (msg.channel in outputResponses) return outputResponses[msg.channel as keyof typeof outputResponses](msg.data)
 

@@ -15,6 +15,9 @@ type Layer = { path: string; mediaStyle: MediaStyle; startAt: number; clock?: nu
 type Spec = { outputId: string; path: string; mediaStyle: MediaStyle; startAt: number; width: number; height: number; clock: number | null }
 type Source = { key: string; base: string; win: BrowserWindow; spec: Spec; members: Set<string>; held: Map<number, any>; frames: number; size: string }
 
+// large data a page with just a video has no use for
+const NOT_IN_VIDEO = new Set(["SHOWS", "SHOWS_UPDATE", "SHOWS_DATA", "PROJECTS", "TEMPLATES", "OVERLAYS", "STAGE"])
+
 const STATS = !!process.env.FS_CAP_STATS
 
 export class MediaLayers {
@@ -52,7 +55,11 @@ export class MediaLayers {
 
     /** media windows need the same playback state, media and styles as outputs */
     static broadcast(msg: Message) {
-        for (const src of this.sources.values()) if (!src.win.isDestroyed()) src.win.webContents.send(OUTPUT, msg)
+        if (NOT_IN_VIDEO.has(msg.channel)) return
+        for (const src of this.sources.values()) {
+            if (src.win.isDestroyed() || (msg.windowId && src.win.webContents.id !== msg.windowId)) continue
+            src.win.webContents.send(OUTPUT, msg)
+        }
     }
 
     static sourceReady(sender: WebContents) {

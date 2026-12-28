@@ -512,7 +512,8 @@ const initalOutputData = {
     VOLUME: "volume"
 }
 
-export function sendInitialOutputData() {
+/** @param windowId the window that requested it (all windows if not set) */
+export function sendInitialOutputData(windowId?: number) {
     Object.keys(initalOutputData).forEach((KEY) => {
         const storeKey = initalOutputData[KEY]
 
@@ -521,12 +522,12 @@ export function sendInitialOutputData() {
         else storeData = get($[storeKey])
         if (storeData === undefined) storeData = {}
 
-        send(OUTPUT, [KEY], storeData)
+        send(OUTPUT, [KEY], storeData, windowId)
     })
 
     setTimeout(() => {
-        send(OUTPUT, ["OUTPUTS"], get(outputs))
+        send(OUTPUT, ["OUTPUTS"], get(outputs), windowId)
         // used for stage mirror data
-        send(OUTPUT, ["ALL_OUTPUTS"], get(outputs))
+        send(OUTPUT, ["ALL_OUTPUTS"], get(outputs), windowId)
     }, 100)
 }

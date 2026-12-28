@@ -6,13 +6,13 @@ export function setBeforeOutputSend(fn: typeof beforeOutputSend) {
     beforeOutputSend = fn
 }
 
-export function send(ID: ValidChannels, channels: string[], data: any = null) {
+export function send(ID: ValidChannels, channels: string[], data: any = null, windowId?: number) {
     channels.forEach((channel: string) => {
         if (ID === OUTPUT && beforeOutputSend) {
             const first = beforeOutputSend(channel, data)
             if (first) window.api.send(ID, first)
         }
-        window.api.send(ID, { channel, data })
+        window.api.send(ID, windowId ? { channel, data, windowId } : { channel, data })
     })
 }
 
