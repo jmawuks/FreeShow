@@ -9,6 +9,7 @@ import { stopAllInteractions } from "../components/drawer/pages/interactions"
 import { clone, keysToID, removeDeleted } from "../components/helpers/array"
 import { isOutCleared, updateSyncedOutputs } from "../components/helpers/output"
 import { sendMain } from "../IPC/main"
+import { getShowsToSave } from "./showsDiff"
 import {
     actionTags,
     actions,
@@ -402,7 +403,7 @@ export function unsavedUpdater() {
 
         s[id].subscribe((a: any) => {
             if (customSavedListener[id] && a) {
-                a = customSavedListener[id](clone(a))
+                a = customSavedListener[id](a)
                 let stringObj
                 try {
                     stringObj = JSON.stringify(a)
@@ -425,7 +426,7 @@ export function unsavedUpdater() {
         // set cached custom listener on load
         let store = get(s[id])
         if (customSavedListener[id] && store) {
-            store = customSavedListener[id](clone(store))
+            store = customSavedListener[id](store)
             try {
                 cachedValues[id] = JSON.stringify(store)
             } catch (e) {
@@ -438,24 +439,11 @@ export function unsavedUpdater() {
 }
 
 const customSavedListener = {
-    showsCache: (data: Shows) => {
-        if (!data) return data
-        Object.keys(data).forEach((id) => {
-            if (!data[id]?.slides) return
-
-            delete (data[id] as any).timestamps
-            delete (data[id] as any).settings
-
-            Object.values(data[id].slides).forEach((slide) => {
-                if (!slide) return
-                delete slide.id
-            })
-        })
-
-        return data
-    },
-    projects: (data: Projects) => {
-        if (!data) return data
+    // called each time any show changes, so all of the loaded shows should not be cloned
+    showsCache: (data: Shows) => (data ? getShowsToSave(data) : data),
+    projects: (projectsData: Projects) => {
+        if (!projectsData) return projectsData
+        const data = clone(projectsData)
         removeDeleted(keysToID(data)).forEach((a) => {
             data[a.id].shows?.map((show) => {
                 delete show.layout

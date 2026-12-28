@@ -10,6 +10,23 @@ export function getShowSignature(show: Show | undefined | null): string {
     return JSON.stringify(content)
 }
 
+/** the parts of the shows that count as unsaved changes, without copying their content */
+export function getShowsToSave(shows: Shows): Shows {
+    const content: Shows = {}
+    for (const [id, show] of Object.entries(shows)) {
+        if (!show?.slides) {
+            content[id] = show
+            continue
+        }
+
+        const slides: any = {}
+        // undefined values are ignored by JSON.stringify
+        for (const [slideId, slide] of Object.entries(show.slides)) slides[slideId] = slide ? { ...slide, id: undefined } : slide
+        content[id] = { ...show, slides, timestamps: undefined, settings: undefined } as any
+    }
+    return content
+}
+
 export type ShowsUpdate = { changed: Shows; removed: string[] }
 
 /** finds the shows that changed since the last call */

@@ -366,7 +366,20 @@ export function updateCachedShow(showId: string, show: Show, layoutId = "") {
 
     // create groups
     const addedGroups: { [key: string]: number } = {}
+    const changedGroups: { id: string; group: string | null; color: string | null }[] = []
     const showGroups = showSlides.map(createGroups)
+
+    // update all at once, as everything using the loaded shows is updated each time
+    if (changedGroups.length) {
+        showsCache.update((a) => {
+            changedGroups.forEach(({ id, group, color }) => {
+                a[showId].slides[id].group = group
+                a[showId].slides[id].color = color
+            })
+            return a
+        })
+    }
+
     function createGroups(slide: Slide & { id: string }) {
         // update if global group
         if (slide.globalGroup && get(groups)[slide.globalGroup]) {
@@ -379,11 +392,7 @@ export function updateCachedShow(showId: string, show: Show, layoutId = "") {
 
             // update local group
             if (JSON.stringify(oldGroup) !== JSON.stringify({ group: slide.group, color: slide.color })) {
-                showsCache.update((a) => {
-                    a[showId].slides[slide.id].group = slide.group
-                    a[showId].slides[slide.id].color = slide.color
-                    return a
-                })
+                changedGroups.push({ id: slide.id, group: slide.group, color: slide.color })
             }
         }
 

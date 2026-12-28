@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest"
 import type { Shows } from "../../types/Show"
-import { applyShowsUpdate, ShowsDiff } from "./showsDiff"
+import { applyShowsUpdate, getShowsToSave, ShowsDiff } from "./showsDiff"
 
 const show = (name: string) => ({ name, timestamps: { created: 1, modified: 1, used: null }, slides: { a: { items: [] } } }) as any
 
@@ -44,5 +44,32 @@ describe("ShowsDiff", () => {
         const updated = applyShowsUpdate(shows, { changed: { z: show("Z") }, removed: ["y"] })
         expect(Object.keys(updated)).toEqual(["x", "z"])
         expect(updated.x).toBe(shows.x)
+    })
+})
+
+describe("getShowsToSave", () => {
+    const loaded = () => ({ x: { ...show("X"), settings: { activeLayout: "1" }, slides: { a: { id: "a", group: "Verse", items: [] } } }, empty: {} }) as any
+    const saved = (shows: Shows) => JSON.stringify(getShowsToSave(shows))
+
+    it("ignores timestamps, settings and slide ids", () => {
+        const shows = loaded()
+        const before = saved(shows)
+        shows.x.timestamps.used = 5
+        shows.x.settings.activeLayout = "2"
+        delete shows.x.slides.a.id
+        expect(saved(shows)).toBe(before)
+    })
+
+    it("finds changed content", () => {
+        const shows = loaded()
+        const before = saved(shows)
+        shows.x.slides.a.group = "Chorus"
+        expect(saved(shows)).not.toBe(before)
+    })
+
+    it("does not change the shows", () => {
+        const shows = loaded()
+        getShowsToSave(shows)
+        expect(shows).toEqual(loaded())
     })
 })
