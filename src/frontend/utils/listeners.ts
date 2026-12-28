@@ -69,7 +69,10 @@ import { hasNewerUpdate } from "./common"
 import { driveConnect } from "./drive"
 import { convertBackgrounds, getFilteredAudioChannels } from "./remoteTalk"
 import { send } from "./request"
+import { ShowsDiff } from "./showsDiff"
 import { arrayToObject, eachConnection, filterObjectArray, sendData, timedout } from "./sendData"
+
+const outputShowsDiff = new ShowsDiff()
 
 export function storeSubscriber() {
     shows.subscribe(async (data) => {
@@ -91,7 +94,9 @@ export function storeSubscriber() {
         syncCachedShows(data)
 
         // needs to be sent before output data
-        send(OUTPUT, ["SHOWS"], data)
+        // only the changed shows, as this is sent to every output window
+        const showsUpdate = outputShowsDiff.update(data)
+        if (showsUpdate) send(OUTPUT, ["SHOWS_UPDATE"], showsUpdate)
 
         if (await hasNewerUpdate("LISTENER_SHOWSCACHE_LONGER", 50)) return
 
@@ -452,7 +457,7 @@ export function storeSubscriber() {
 
     groups.subscribe(() => {
         // TODO: only update groups, not all the other values
-        updateCachedShows(get(showsCache))
+        updateCachedShows(get(showsCache), true)
     })
 
     driveKeys.subscribe(driveConnect)

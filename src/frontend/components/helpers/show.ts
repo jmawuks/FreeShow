@@ -2,6 +2,7 @@ import { get } from "svelte/store"
 import type { Item, Show, ShowList, Shows, Slide, TrimmedShow, TrimmedShows } from "../../../types/Show"
 import { activeEdit, activeFocus, activePage, activeProject, activeShow, cachedShowsData, customMetadata, dictionary, focusMode, groupNumbers, groups, projects, refreshEditSlide, selected, shows, showsCache, sorted, sortedShowsList } from "../../stores"
 import { translateText } from "../../utils/language"
+import { getShowSignature } from "../../utils/showsDiff"
 import { clone, keysToID, removeValues, sortByName, sortByNameAndNumber } from "./array"
 import { GetLayout } from "./get"
 import { history } from "./history"
@@ -161,7 +162,7 @@ export function getGroupName({ show, showId }: { show: Show | null; showId: stri
 
 // sort by order when just one layout
 function getSortedLayoutSlides(show: Show) {
-    let slides = keysToID(clone(show.slides || {}))
+    let slides = keysToID(show.slides || {})
     if (Object.keys(show.layouts || {}).length > 1) return slides
 
     const layoutSlides = (Object.values(show.layouts || {})[0]?.slides || []).filter(Boolean).map(({ id }) => id)
@@ -286,12 +287,37 @@ export function syncCachedShows(cacheData: Shows = get(showsCache)) {
 }
 
 // update cached shows
-export function updateCachedShows(newShowsData: Shows) {
+const cachedShowSources = new Map<string, { signature: string; dictionary: any; groupNumbers: boolean; cached: any }>()
+export function updateCachedShows(newShowsData: Shows, forceUpdate = false) {
+    const previous = get(cachedShowsData)
+    const currentDictionary = get(dictionary)
+    const currentGroupNumbers = get(groupNumbers)
+
     const cachedShows = {}
+    let changed = forceUpdate
     Object.entries(newShowsData).forEach(([id, show]) => {
         const customId = getShowCacheId(id, show)
-        cachedShows[customId] = updateCachedShow(id, show)
+        const signature = getShowSignature(show)
+
+        // reuse if nothing it is created from has changed
+        const source = cachedShowSources.get(customId)
+        if (!forceUpdate && source && source.cached === previous[customId] && source.signature === signature && source.dictionary === currentDictionary && source.groupNumbers === currentGroupNumbers) {
+            cachedShows[customId] = source.cached
+            return
+        }
+
+        changed = true
+        const cached = updateCachedShow(id, show)
+        cachedShows[customId] = cached
+        cachedShowSources.set(customId, { signature, dictionary: currentDictionary, groupNumbers: currentGroupNumbers, cached })
     })
+
+    // forget removed shows
+    ;[...cachedShowSources.keys()].forEach((customId) => {
+        if (!(customId in cachedShows)) cachedShowSources.delete(customId)
+    })
+
+    if (!changed && Object.keys(previous).length === Object.keys(cachedShows).length) return
     cachedShowsData.set(cachedShows)
 }
 
@@ -336,7 +362,7 @@ export function updateCachedShow(showId: string, show: Show, layoutId = "") {
         slidesUpdated: cachedShowsData[customId]?.template?.slidesUpdated || false
     }
 
-    let showSlides = getSortedLayoutSlides(show)
+    let showSlides = clone(getSortedLayoutSlides(show))
 
     // create groups
     const addedGroups: { [key: string]: number } = {}

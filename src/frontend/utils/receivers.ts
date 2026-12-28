@@ -70,6 +70,7 @@ import { newToast } from "./common"
 import { syncDrive } from "./drive"
 import { setLanguage } from "./language"
 import { sendInitialOutputData } from "./listeners"
+import { applyShowsUpdate, type ShowsUpdate } from "./showsDiff"
 import { receive, send } from "./request"
 import { closeApp, save } from "./save"
 import { client } from "./sendData"
@@ -210,6 +211,7 @@ export const receiveOUTPUTasOUTPUT: any = {
     // COLOR: (a: any) => backgroundColor.set(a),
     // SCREEN: (a: any) => screen.set(a),
     SHOWS: (a: any) => showsCache.set(a),
+    SHOWS_UPDATE: (a: ShowsUpdate) => showsCache.set(applyShowsUpdate(get(showsCache), a)),
     CATEGORIES: (a: any) => categories.set(a),
 
     TEMPLATES: (a: any) => templates.set(a),

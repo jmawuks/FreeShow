@@ -1,5 +1,6 @@
 import type { Output, Outputs } from "../../types/Output"
 import { isOutputBound } from "../components/helpers/output"
+import { applyShowsUpdate } from "./showsDiff"
 
 // Signature of what each output's page draws, from the messages as sent (not the stores, which can be ahead);
 // sent before each message, so outputs that stop matching are split before any page changes.
@@ -63,6 +64,10 @@ function noteMessage(channel: string, data: any) {
             d.data = data.data ?? null
             if (d.data !== null && d.tool === "paint") d.painted = hash(`${d.painted}|${JSON.stringify(d.data)}`)
         }
+        return
+    }
+    if (channel === "SHOWS_UPDATE") {
+        sent.SHOWS = applyShowsUpdate(sent.SHOWS || {}, data)
         return
     }
     sent[channel] = data

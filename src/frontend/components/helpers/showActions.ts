@@ -312,10 +312,23 @@ function randomNumber(end: number) {
     return Math.floor(Math.random() * end)
 }
 
+// Any change to a show updates everything that depends on the loaded shows,
+// so don't do that for every slide when moving through the same show.
+const USED_UPDATE_INTERVAL = 60 * 1000
+let lastUsedShowId = ""
+function markShowAsUsed(showId: string) {
+    const time = Date.now()
+    const previouslyUsed = Number(_show(showId).get("timestamps")?.used || 0)
+    if (lastUsedShowId === showId && time - previouslyUsed < USED_UPDATE_INTERVAL) return
+
+    lastUsedShowId = showId
+    _show(showId).set({ key: "timestamps.used", value: time })
+}
+
 export function updateOut(showId: string, index: number, layout: LayoutRef[], extra = true, specificOutputId = "", actionTimeout = 10) {
     if (get(activePage) !== "edit") activeEdit.set({ slide: index, items: [] })
 
-    _show(showId).set({ key: "timestamps.used", value: new Date().getTime() })
+    markShowAsUsed(showId)
     if (!layout) return
     const data = layout[index]?.data
 
