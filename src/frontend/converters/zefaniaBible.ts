@@ -3,6 +3,7 @@ import { uid } from "uid"
 import { formatToFileName } from "../components/helpers/show"
 import { scriptures, scripturesCache } from "./../stores"
 import { setActiveScripture } from "./bible"
+import { extractStrongs, prepareZefaniaStrongs } from "./strongs"
 import { xml2json } from "./xml"
 
 export function convertZefaniaBible(data: any[]) {
@@ -28,7 +29,7 @@ export function convertZefaniaBible(data: any[]) {
 }
 
 function XMLtoObject(xml: string) {
-    const bible = xml2json(xml, true)?.XMLBIBLE || {}
+    const bible = xml2json(prepareZefaniaStrongs(xml), true)?.XMLBIBLE || {}
     const books: Book[] = []
 
     if (!bible.BIBLEBOOK) return { name: "", books } as Bible
@@ -66,7 +67,7 @@ function XMLtoObject(xml: string) {
                 // remove extra styling
                 text = text.replaceAll("\n", " ").replaceAll('<BR art="x-p"/>', "")
 
-                verses.push({ number: Number(verse["@vnumber"]), text })
+                verses.push({ number: Number(verse["@vnumber"]), ...extractStrongs(text, Number(bookNumber)) })
             })
 
             chapters.push({ number: chapterNumber, verses })

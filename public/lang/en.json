@@ -531,6 +531,7 @@
         "export": "Export",
         "importing": "Importing...",
         "import_scripture": "Import scripture",
+        "strongs_definition": "Strong's definition",
         "create_collection": "Create collection",
         "scripture_show": "Scripture show options",
         "import_calendar": "Import calendar",
@@ -1616,7 +1617,10 @@
         "reference_at_bottom": "Move to bottom",
         "red_jesus": "Jesus words in red",
         "show_all": "Show all",
-        "search": "Search in the Bible"
+        "search": "Search in the Bible",
+        "strongs_usage": "KJV usage",
+        "strongs_derivation": "Origin",
+        "strongs_missing": "No definition found."
     },
     "filter": {
         "blur": "Blur",

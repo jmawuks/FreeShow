@@ -443,6 +443,7 @@ export type Popups =
     | "media_fit"
     | "metadata_display"
     | "import_scripture"
+    | "strongs_definition"
     | "import_calendar"
     | "create_collection"
     | "edit_event"
