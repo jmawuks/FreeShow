@@ -664,7 +664,7 @@ export class AudioRoutingManager {
             const allConns: Connection[] = []
 
             for (const inputId of inputIds) {
-                AudioInputCapture.getInstance().captureInput(inputId, node)
+                AudioInputCapture.getInstance().reconnectInput(inputId, node)
                 const conns = this.getInputConnectionsFrom(inputId)
                 for (let i = 0; i < conns.length; i++) allConns.push(conns[i])
             }
