@@ -1,0 +1,48 @@
+name: Windows test build
+# An unsigned build to try on a PC without installing. Download it from the "Artifacts" section of the run.
+on:
+  workflow_dispatch:
+  push:
+    branches:
+      - "performance-smart-interlinear"
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: windows-2022
+    steps:
+      - name: Check out Git repository
+        uses: actions/checkout@v5
+
+      - name: Install Node.js and NPM
+        uses: actions/setup-node@v5
+        with:
+          node-version: 22
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Build app
+        run: npm run build
+
+      - name: Package without installer
+        run: npx electron-builder --config config/building/electron-builder.local.yaml --win dir --x64 --publish never
+
+      - name: Add test launcher
+        shell: bash
+        run: |
+          app="$(dirname "$(find . -name FreeShow.exe -path '*win-unpacked*' -not -path './node_modules/*' | head -1)")"
+          # never let the test build update itself to the official version
+          rm -f "$app/resources/app-update.yml"
+          cp scripts/testing/start-test-copy.* "$app/"
+          echo "APP_DIR=$app" >> "$GITHUB_ENV"
+
+      - name: Upload
+        uses: actions/upload-artifact@v4
+        with:
+          name: FreeShow-test-windows
+          path: ${{ env.APP_DIR }}
+          retention-days: 14
+          if-no-files-found: error
