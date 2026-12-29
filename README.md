@@ -21,6 +21,52 @@
 </p>
 <br />
 
+## About this fork
+
+This is [jmawuks'](https://github.com/jmawuks/FreeShow) version of [FreeShow by ChurchApps](https://github.com/ChurchApps/FreeShow). It is built on official version 1.6.9-beta.1 and adds the changes below. It's not made or supported by ChurchApps, so please check if a problem also happens in the official version before reporting it there.
+
+### Faster slide changes
+
+- New slides show right away, without waiting for the line update or restarting the transition.
+- Outputs only get the shows that changed, instead of all open shows.
+- A new background video no longer makes every output load all shows and projects again, which could freeze them for up to 0.9 seconds.
+- Opening shows stays fast when many are open already.
+
+Measured on a Ryzen 7 8845HS with 32 GB RAM, with 6 outputs and 100 songs of 40 slides that each have a background video:
+
+|                                               | Official 1.6.8 | This fork |
+| --------------------------------------------- | -------------- | --------- |
+| Open all 100 songs                            | 102–109 s      | 6.5–8.7 s |
+| Slide on the main output, one click a second  | 2.5–2.8 s      | 0.06 s    |
+
+### Less memory
+
+Reserved memory with two outputs, NDI and background videos. The physical memory in use fell less: about 0.2 GB with one slide live, and close to nothing after many song changes.
+
+|                       | Official 1.6.8 | This fork |
+| --------------------- | -------------- | --------- |
+| First slide live      | 2.7 GB         | 2.1 GB    |
+| After 14 song changes | 4.1 GB         | 3.6 GB    |
+| After clearing all    | 3.0 GB         | 2.6 GB    |
+
+### Interlinear Bible
+
+OSIS and Zefania Bibles keep their Strong's numbers when imported. Ctrl+click a tagged word in the Scripture tab to see the original Greek or Hebrew word and its definition, present it, or make a show of it. Bibles imported before this have to be imported again.
+
+### Change translation by voice
+
+With the smart (AI) features listening, say for example "read that in the NIV" to show the live verse in that translation. The Bible has to be in your library.
+
+### Updates
+
+The app updates from the [releases of this fork](https://github.com/jmawuks/FreeShow/releases), currently for Windows only. It also looks at the official releases, and tells you once when there is a newer official version that this fork doesn't have yet.
+
+To release a new version:
+
+1. After merging a newer official version, set `OFFICIAL_VERSION` in `src/frontend/utils/versions.ts`.
+2. Set the version in `package.json` (`1.6.9-fork.2`, `1.7.0-fork.1`, ...) and update `.github/fork-release-notes.md`.
+3. Push a tag with that version, for example `v1.6.9-fork.2`. GitHub then builds the installer and publishes the release.
+
 ## Get Started Using FreeShow
 
 [![](https://markdown-videos.vercel.app/youtube/9_1lUNcrU1w)](https://youtu.be/9_1lUNcrU1w)
