@@ -53,6 +53,8 @@ Reserved memory with two outputs, NDI and background videos. The physical memory
 
 OSIS and Zefania Bibles keep their Strong's numbers when imported. Ctrl+click a tagged word in the Scripture tab to see the original Greek or Hebrew word and its definition, present it, or make a show of it. Bibles imported before this have to be imported again.
 
+A [KJV with Strong's numbers](bibles/README.md) is ready to import: [download KJV-Strongs.fsb](https://github.com/jmawuks/FreeShow/releases/latest/download/KJV-Strongs.fsb).
+
 ### Change translation by voice
 
 With the smart (AI) features listening, say for example "read that in the NIV" to show the live verse in that translation. The Bible has to be in your library.
@@ -64,8 +66,8 @@ The app updates from the [releases of this fork](https://github.com/jmawuks/Free
 To release a new version:
 
 1. After merging a newer official version, set `OFFICIAL_VERSION` in `src/frontend/utils/versions.ts`.
-2. Set the version in `package.json` (`1.6.9-fork.2`, `1.7.0-fork.1`, ...) and update `.github/fork-release-notes.md`.
-3. Push a tag with that version, for example `v1.6.9-fork.2`. GitHub then builds the installer and publishes the release.
+2. Set the version in `package.json` (`1.6.9-fork.3`, `1.7.0-fork.1`, ...) and update `.github/fork-release-notes.md`.
+3. Push a tag with that version, for example `v1.6.9-fork.3`. GitHub then builds the installer and publishes the release.
 
 ## Get Started Using FreeShow
 

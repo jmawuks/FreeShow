@@ -3,6 +3,7 @@ import { uid } from "uid"
 import { formatToFileName } from "../components/helpers/show"
 import { scriptures, scripturesCache } from "../stores"
 import { setActiveScripture } from "./bible"
+import { getBookDivs } from "./osisBooks"
 import { extractStrongs, prepareOsisStrongs } from "./strongs"
 import { xml2json } from "./xml"
 import { confirmCustom, promptCustom } from "../utils/popup"
@@ -33,9 +34,7 @@ async function XMLtoObject(xml: string) {
     const bible = xml2json(prepareOsisStrongs(xml), true)?.osis?.osisText || {}
     let books: Book[] = []
 
-    // only one book
-    if (bible.div && !Array.isArray(bible.div)) bible.div = [bible.div]
-    bible.div?.forEach((book, bookIndex) => {
+    getBookDivs(bible.div).forEach((book, bookIndex) => {
         if (!book) return
 
         const bookId = book["@osisID"]
@@ -74,7 +73,8 @@ async function XMLtoObject(xml: string) {
     })
 
     // header.work: title, contributor, creator, subject, date, description, publisher, type, identifier, source, language, relation, coverage, rights, scope, refSystem
-    const info = bible.header?.work || {}
+    // the first is the Bible itself, if there are many
+    const info = [bible.header?.work].flat()[0] || {}
 
     // request manual translate
     // WIP duplicate of bebliaBible.ts

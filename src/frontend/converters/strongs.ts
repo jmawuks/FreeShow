@@ -73,6 +73,9 @@ export function prepareOsisStrongs(xml: string) {
     xml = xml.replace(/<q\b[^>]*\beID=[^>]*\/>/gi, JESUS_END).replace(/<q\b(?=[^>]*\bsID=)([^>]*)\/>/gi, (_match, attributes) => (/who="Jesus"/i.test(attributes) ? JESUS_START : ""))
     xml = xml.replace(/<q\b(?=[^>]*who="Jesus")[^>]*>([\s\S]*?)<\/q>/gi, JESUS_START + "$1" + JESUS_END)
 
+    // "the LORD" is printed in capitals, to tell it apart from "the Lord"
+    xml = xml.replace(/(<divineName\b[^>]*>)([\s\S]*?)(?=<\/divineName>)/gi, (_match, tag, name) => tag + name.replace(/(<[^>]*>)|\b(?!s\b)\p{L}+/gu, (part: string, element?: string) => element || part.toUpperCase()))
+
     // elements that can be inside a verse, or start in one verse and end in another
     xml = unwrap(xml, "q|p|l|lg|lb|seg|hi|foreign|inscription|divineName|transChange|milestone|name|abbr|rdg|w")
 
