@@ -13,7 +13,8 @@ import { newToast } from "../../utils/common"
 import { getLLMManager } from "../llm/llmManager"
 import { BibleCacheManager } from "../scripture/BibleCacheManager"
 import { detectBibleVersion } from "../scripture/BibleVersionDetector"
-import { findMoveCommand } from "../scripture/moveCommand"
+import { findBackToBook, findMoveCommand } from "../scripture/moveCommand"
+import { normalizeNumbers } from "../scripture/numbers"
 import { isReferenceWithin } from "../scripture/references"
 import type { FoundVerse } from "../scripture/verseFinder"
 import { getFinderBibleIds, getVerseFinder } from "../scripture/verseFinderIndex"
@@ -40,10 +41,12 @@ export class AiManager {
 
         this.position = chunk.position || 0
         if (this.detectClear(chunk)) return
+        this.detectBackToBook(chunk)
         this.updateFinder(chunk)
         if (await this.detectMove(chunk)) return
         if (isCancelled()) return
 
+        this.spokenVerse = Number(normalizeNumbers(chunk.chunkWithOverlap, []).match(/\bverse (\d+)/i)?.[1]) || 0
         const stringMatch = await this.stringDetection(chunk.chunkWithOverlap, isCancelled)
         if (isCancelled()) return
 
@@ -54,7 +57,7 @@ export class AiManager {
         }
 
         // "verse twenty" might become "verse twenty eight"
-        if (stringMatch?.explicit && this.UNFINISHED.test(chunk.chunkWithOverlap)) {
+        if (stringMatch?.type === "scripture" && stringMatch.scriptureMatchType !== "content" && this.UNFINISHED.test(chunk.chunkWithOverlap)) {
             await new Promise((resolve) => setTimeout(resolve, this.UNFINISHED_TIME))
             if (isCancelled()) return
         }
@@ -222,6 +225,7 @@ export class AiManager {
         if (match.type === "empty" || !match.content) return
         if (match.type === "scripture" && this.getLiveReference() === match.content) return
         if (match.type === "scripture" && this.isRepeated(match)) return
+        if (this.isWeakGuess(match) || this.isIgnored(match)) return
 
         if (match.type !== "scripture" && match.type !== "scripture_version") return // WIP only scripture is implemented
 
@@ -252,6 +256,34 @@ export class AiManager {
 
         const suggestion = { ...suggestionDraft, action: "present", trigger }
         this.addSuggestion(suggestion)
+    }
+
+    // a few words that are similar, only useful if it is close to the verse on screen or the verse number was said
+    private static GUESS_CONFIDENCE = 80
+    private static spokenVerse = 0
+    private static isWeakGuess(match: MatchResult): boolean {
+        if (match.scriptureMatchType !== "content" || match.confidence >= this.GUESS_CONFIDENCE) return false
+        const [chapter, verse] = match.content.split(":")
+        return parseInt(verse) !== this.spokenVerse && this.getLiveReference().split(":")[0] !== chapter
+    }
+
+    // a phrase used again and again should not keep suggesting the same verse
+    private static MAX_IGNORED = 2
+    private static IGNORED_TIME = 10 * 60 * 1000
+    private static SAME_SUGGESTION_TIME = 20000
+    private static guesses = new Map<string, { count: number; first: number; last: number }>()
+    private static isIgnored(match: MatchResult): boolean {
+        if (match.scriptureMatchType !== "content" || this.getLiveReference().split(":")[0] === match.content.split(":")[0]) return false
+
+        const now = Date.now()
+        const guess = this.guesses.get(match.content)
+        if (!guess || now - guess.first > this.IGNORED_TIME) {
+            this.guesses.set(match.content, { count: 1, first: now, last: now })
+            return false
+        }
+        if (now - guess.last > this.SAME_SUGGESTION_TIME) guess.count++
+        guess.last = now
+        return guess.count > this.MAX_IGNORED
     }
 
     private static alreadySuggested(match: MatchResult): boolean {
@@ -314,7 +346,7 @@ export class AiManager {
 
     /** what "verse 5" is about */
     private static getContext(): string {
-        return get(aiFinder)?.results[0]?.reference || this.getLiveReference()
+        return get(aiFinder)?.results[0]?.reference || this.returnedTo || this.getLiveReference()
     }
 
     // the same words are received several times, and undone verses should stay away
@@ -342,6 +374,7 @@ export class AiManager {
     private static outputUpdate(content: string) {
         this.pending = { content, time: Date.now() }
         this.presented.set(content, this.position)
+        this.returnedTo = ""
 
         setTimeout(() => {
             // reset output updates when not "manually" played
@@ -359,11 +392,19 @@ export class AiManager {
     private static FINDER_TIME = 30000
     private static MAX_REQUEST_WORDS = 70
     private static CLEAR_COVERAGE = 0.78
+    private static MIN_COVERAGE = 0.4
+    private static FEW_WORDS = 6
+    private static FEW_WORDS_TIME = 1500 // a bit more than the time between recognised words
+    private static waitingRequest: NodeJS.Timeout | null = null
+    private static MIN_BEFORE_COVERAGE = 0.6
     private static finderHandledAt = 0
     private static finderRequest = { position: -100, start: 0, last: "" }
     private static finderTimer: NodeJS.Timeout | null = null
 
-    private static updateFinder(chunk: SpokenChunk) {
+    private static updateFinder(chunk: SpokenChunk, isWaiting = false) {
+        if (this.waitingRequest) clearTimeout(this.waitingRequest)
+        this.waitingRequest = null
+
         const words = chunk.words || []
         const firstPosition = this.position - words.length
         const fromIndex = Math.max(0, words.length - this.MAX_REQUEST_WORDS, this.finderHandledAt - firstPosition)
@@ -382,14 +423,23 @@ export class AiManager {
         if (request.needsBook && !finder.getHints(request.description).books.size) return
         // nothing new
         if (this.finderRequest.last === request.description) return
+        // a few words fit many verses, but there might not be more: "find that verse, Jesus wept"
+        if (!isWaiting && request.description.split(" ").length < this.FEW_WORDS) {
+            this.waitingRequest = setTimeout(() => this.updateFinder(chunk, true), this.FEW_WORDS_TIME)
+            return
+        }
         this.finderRequest.last = request.description
 
         // what is said first is most important, it might be about something else after
         const all = finder.search(request.description, 5)
         const first = request.focus === request.description ? all : finder.search(request.focus, 5)
-        const results = this.mergeResults(first, all).slice(0, 3)
-        if (!results.length) return
-        if (request.isUnsure && results[0].coverage < this.CLEAR_COVERAGE) return
+        let results = this.mergeResults(first, all).slice(0, 3)
+        // it might have been quoted before asking for it
+        const before = request.before ? finder.search(request.before) : []
+        if (before[0]?.coverage >= this.MIN_BEFORE_COVERAGE && before[0].coverage > (results[0]?.coverage || 0) + 0.1) results = before
+        if (!results.length || results[0].coverage < this.MIN_COVERAGE) return
+        const isUnsure = request.isUnsure && !finder.getHints(request.description).books.size
+        if (isUnsure && results[0].coverage < this.CLEAR_COVERAGE) return
 
         // keep the verse if it was named: "it's verse 10"
         const pinned = isNew ? null : this.pinned
@@ -398,7 +448,7 @@ export class AiManager {
         this.setFinder({ description: request.description, results: pinned ? [pinned, ...list.filter((a) => a.reference !== pinned.reference)].slice(0, 3) : list })
 
         const second = results[1]
-        const isSure = results[0].coverage >= (request.isUnsure ? 0.9 : 0.8) && (!second || second.score / results[0].score < 0.75) && request.description.split(" ").length >= 5
+        const isSure = results[0].coverage >= (isUnsure ? 0.9 : 0.8) && (!second || second.score / results[0].score < 0.75) && request.description.split(" ").length >= 5
         this.presentWhenSettled(isSure && !pinned ? list[0].reference : this.settling?.reference === pinned?.reference ? pinned?.reference || "" : "")
     }
 
@@ -456,7 +506,7 @@ export class AiManager {
 
     private static bookNames: string[] = []
     // the list can change right when a key is pressed, that should not show another verse
-    private static CHANGED_TIME = 400
+    private static CHANGED_TIME = 700
     private static changedAt: number[] = []
     static chooseFoundByKey(index: number) {
         if (Date.now() - (this.changedAt[index] || 0) < this.CHANGED_TIME) return
@@ -521,6 +571,8 @@ export class AiManager {
         this.presentWhenSettled("")
         this.pinned = null
         this.finderHandledAt = this.position
+        if (this.waitingRequest) clearTimeout(this.waitingRequest)
+        this.waitingRequest = null
         aiFinder.set(null)
     }
 
@@ -554,9 +606,28 @@ export class AiManager {
         return true
     }
 
+    // "back to Genesis", then "verse 11" is about that chapter and not the one on screen
+    private static returnedTo = ""
+    private static returnedPosition = -100
+    private static detectBackToBook(chunk: SpokenChunk) {
+        const words = (chunk.words || []).slice(-12)
+        if (!words.some((a) => /^(?:back|return|returning)$/i.test(a))) return
+        const history = get(scriptureHistory) as LiveScripture[]
+        const getBook = (reference: string) => reference.replace(/\s+\d+(?::.*)?$/, "")
+        const book = findBackToBook(words, [...new Set(history.map((a) => getBook(a.reference || "")))])
+        if (!book || this.position - this.returnedPosition < 14) return
+
+        const reference = history.filter((a) => getBook(a.reference || "") === book).at(-1)?.reference
+        this.returnedPosition = this.position
+        if (!reference || reference === this.getLiveReference()) return
+        this.returnedTo = reference
+        this.presented.delete(reference)
+        this.newMatch({ type: "scripture", content: reference, confidence: 90 })
+    }
+
     private static async detectMove(chunk: SpokenChunk) {
         const command = this.getCommand(chunk)
-        const live = this.getLiveReference()
+        const live = this.returnedTo || this.getLiveReference()
         if (!command || command.type === "clear" || !live) return false
 
         const bibleCache = await BibleCacheManager.getCache(this.getActiveBibleId())

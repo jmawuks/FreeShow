@@ -75,13 +75,11 @@ export const COMMON_MISHEARINGS: Record<string, string> = {
     cha: "chapter"
 }
 
+const KEYS = Object.keys(COMMON_MISHEARINGS).sort((a, b) => b.length - a.length)
+// "find that verse for me" is not verse four
+const NOT_FOUR = "for(?=\\s+(?:me|us|you|him|her|them|it|the|a|an|my|your|his|our|their|this|that|these|those|all|everyone|everybody|god|so|in)(?!\\p{L}))"
+const MISHEARING_REGEX = new RegExp(`(?<!\\p{L})(?!${NOT_FOUR})(${KEYS.join("|")})(?!\\p{L})`, "giu")
+
 export function normalizeMishearings(text: string): string {
-    let normalized = text.toLowerCase()
-
-    const mishearingKeys = Object.keys(COMMON_MISHEARINGS).sort((a, b) => b.length - a.length)
-    const mishearingRegex = new RegExp(`(?<!\\p{L})(${mishearingKeys.join("|")})(?!\\p{L})`, "giu")
-
-    return normalized.replace(mishearingRegex, (match) => {
-        return COMMON_MISHEARINGS[match.toLowerCase()] || match
-    })
+    return text.toLowerCase().replace(MISHEARING_REGEX, (match) => COMMON_MISHEARINGS[match.toLowerCase()] || match)
 }

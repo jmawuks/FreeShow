@@ -6,6 +6,7 @@ export interface VerseRequest {
     description: string
     focus: string // the first part, before the speaker moves on to something else
     needsBook?: boolean // only a request if a book is mentioned
+    before?: string // "...able to keep you from falling, find that verse for me"
     isUnsure?: boolean // might be about something else, only a request if it is clearly a verse
 }
 
@@ -17,7 +18,7 @@ const SAYS = "(?:says?|said|saying|talks?|talked|talking|speaks?|spoke|tells?|to
 
 const PATTERNS: { regex: string; after?: "book" | "before" | "unsure" }[] = [
     // "find that verse", "get me the scripture", but not "give me the next verse" or "find verse 12"
-    { regex: `(?:${FIND}|get|give|show|pull up|bring up)(?: for)?(?: me| us)?(?: (?!next|previous|last|same|first|whole|in|from)[a-z']+){0,3}? ${VERSE}(?! \\d| (?:one|two|three|four|five|six|seven|eight|nine|ten|eleven|twelve|[a-z]+teen|twenty|thirty|forty|fifty|sixty|seventy|eighty|ninety)\\b)` },
+    { regex: `(?:${FIND}|get|give|giving|show|pull up|bring up)(?: for)?(?: me| us)?(?: (?!next|previous|last|same|first|whole|in|from)[a-z']+){0,3}? ${VERSE}(?! \\d| (?:one|two|three|four|five|six|seven|eight|nine|ten|eleven|twelve|[a-z]+teen|twenty|thirty|forty|fifty|sixty|seventy|eighty|ninety)\\b)` },
     // "find the place", "find me where"
     { regex: `${FIND}(?: for)?(?: me| us)?(?:(?: the| that| a)? (?:${PLACE}|one (?:about|where|that|with))| where| when)` },
     // "find for me in Genesis 1"
@@ -40,6 +41,7 @@ const MAX_DESCRIPTION_WORDS = 45
 const MIN_FOCUS_WORDS = 5
 const MAX_FOCUS_WORDS = 18
 const WORDS_BEFORE = 22
+const WORDS_JUST_BEFORE = 12
 // "find that verse for me, the verse that says..." is one request
 const SAME_REQUEST_WORDS = 12
 
@@ -82,17 +84,29 @@ export function findVerseRequest(words: string[], fromIndex = 0): VerseRequest |
     }
 
     let from = request.end
+    // "find that verse (for me)"
+    const isAboutBefore = /(?:that|this|the) (?:bible )?(?:scripture|verse|passage)$/.test(words.slice(request.start, request.end).map(clean).join(" "))
+    if (
+        /^for (?:me|us)\b/.test(
+            words
+                .slice(from, from + 2)
+                .map(clean)
+                .join(" ")
+        )
+    )
+        from += 2
     const after = words.slice(from, from + MAX_DESCRIPTION_WORDS)
+    const before = isAboutBefore ? words.slice(Math.max(0, request.start - WORDS_JUST_BEFORE), request.start).join(" ") : ""
     if (request.after === "before" && after.length < 4) {
         from = Math.max(fromIndex, request.start - WORDS_BEFORE)
-        const before = words.slice(from, request.start).join(" ")
+        const textBefore = words.slice(from, request.start).join(" ")
         // the sentence just said is the best guess
-        const sentences = before.split(/(?<=[.?!])\s+/)
-        return { start: request.start, description: `${before} ${after.join(" ")}`.trim(), focus: sentences[sentences.length - 1] || before }
+        const sentences = textBefore.split(/(?<=[.?!])\s+/)
+        return { start: request.start, description: `${textBefore} ${after.join(" ")}`.trim(), focus: sentences[sentences.length - 1] || textBefore }
     }
 
     let focusLength = after.findIndex((word, i) => i + 1 >= MIN_FOCUS_WORDS && /[.?!]$/.test(word)) + 1
     if (!focusLength || focusLength > MAX_FOCUS_WORDS) focusLength = MAX_FOCUS_WORDS
 
-    return { start: request.start, description: after.join(" "), focus: after.slice(0, focusLength).join(" "), ...(request.after === "book" ? { needsBook: true } : {}), ...(request.after === "unsure" ? { isUnsure: true } : {}) }
+    return { start: request.start, description: after.join(" "), focus: after.slice(0, focusLength).join(" "), ...(before ? { before } : {}), ...(request.after === "book" ? { needsBook: true } : {}), ...(request.after === "unsure" ? { isUnsure: true } : {}) }
 }

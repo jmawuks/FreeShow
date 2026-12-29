@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest"
 import { normalizeNumbers } from "./numbers"
-import { findMoveCommand } from "./moveCommand"
+import { findBackToBook, findMoveCommand } from "./moveCommand"
 import { stem, VerseFinder } from "./verseFinder"
 import { findVerseRequest } from "./verseRequest"
 import { findVersionRequest } from "./versionCommand"
@@ -50,7 +50,7 @@ describe("VerseFinder", () => {
 })
 
 describe("findVerseRequest", () => {
-    it.each(["find that verse for me where Peter walked on the water", "there's a scripture that talks about faith", "Find for me in Genesis 1 the gold", "where does the bible say money is evil", "get me that scripture about Joshua", "Please find for me the steps of a righteous man are something in the LORD", "the three boys in the fire. What scripture is that?"])("%s", (text) => {
+    it.each(["find that verse for me where Peter walked on the water", "there's a scripture that talks about faith", "Find for me in Genesis 1 the gold", "where does the bible say money is evil", "get me that scripture about Joshua", "giving that verse unto him that is able to keep you from falling", "Please find for me the steps of a righteous man are something in the LORD", "the three boys in the fire. What scripture is that?"])("%s", (text) => {
         expect(findVerseRequest(words(text))).not.toBeNull()
     })
     it.each(["Please find a seat in the front", "Please find me a chair for the pastor", "I find that when you begin to mention their names", "you will find the place where you belong", "I want God to find me faithful", "find your neighbour and tell them God is good", "Give me the next verse", "Find verse twelve", "The Bible says God is good", "There's a place for you here"])("ignores: %s", (text) => {
@@ -87,4 +87,17 @@ it("finds short translation requests", () => {
     expect(findVersionRequest("NIV please", bibles)).toBe("NIV")
     expect(findVersionRequest("give me NIV", bibles)).toBe("NIV")
     expect(findVersionRequest("I like the NIV", bibles)).toBeNull()
+})
+
+describe("findBackToBook", () => {
+    const find = (text: string) => findBackToBook(text.split(" "), ["Genesis", "Isaiah", "1 John"])
+
+    it("finds the book", () => {
+        expect(find("in Jesus name back to Genesis we just stay on this")).toBe("Genesis")
+        expect(find("let's go back to the book of Isaiah.")).toBe("Isaiah")
+    })
+
+    it.each(["back to Genesis chapter 2", "back to Isaiah fifty four", "back to the verse", "Genesis is the first book", "back to Exodus"])("ignores: %s", (text) => {
+        expect(find(text)).toBeNull()
+    })
 })

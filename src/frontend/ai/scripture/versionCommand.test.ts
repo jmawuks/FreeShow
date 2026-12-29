@@ -16,14 +16,20 @@ describe("findVersionRequest", () => {
         ["put it up in the English Standard Version", "ESV"],
         ["read that in the NIVA 1984", "NIVA1984"],
         ["read that in the Message.", "MSG"],
-        ["read that in the message translation", "MSG"]
+        ["read that in the message translation", "MSG"],
+        ["Hallelujah give this to me in the message Bible", "MSG"],
+        ["he said give this to me in the message back to the verse", "MSG"],
+        ["with exceeding joy message Bible message of the same verse", "MSG"],
+        ["in the name of Jesus back to King James Start", "KJV"],
+        ["let me finish the message and you come to King James", "KJV"],
+        ["in the name of Jesus alright King James The steps", "KJV"]
     ])("%s", (text, id) => expect(find(text)).toBe(id))
 
     it("uses the last request", () => {
         expect(find("read that in the NIV and now read it in the KJV")).toBe("KJV")
     })
 
-    it.each(["the NIV is a translation from 1978", "as it says in the King James", "look at this in the message of Paul", "look at this in the message", "put the fish in the net", "do it in the easy way", "for God so loved the world", ""])("ignores: %s", (text) => {
+    it.each(["the NIV is a translation from 1978", "as it says in the King James", "remember in the King James he says spare not", "message Bible is too much", "the King James Bible says spare not", "his net worth will go up", "look at this in the message of Paul", "look at this in the message", "put the fish in the net", "do it in the easy way", "for God so loved the world", ""])("ignores: %s", (text) => {
         expect(find(text)).toBeNull()
     })
 

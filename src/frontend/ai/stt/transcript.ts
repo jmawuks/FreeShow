@@ -2,6 +2,7 @@ import { get } from "svelte/store"
 import { ai, sttTranscript } from "../../stores"
 import { newToast } from "../../utils/common"
 import { AiManager } from "../manager/AiManager"
+import { getKnownWordsCount, getUncutStart } from "./knownWords"
 
 type TranscriptPart = {
     text: string
@@ -110,7 +111,7 @@ export class Transcript {
 
         const startIdx = this.calculateStartIndex(words)
         const newWordsCount = words.length - startIdx
-        const chunkStartIdx = Math.max(0, startIdx - this.OVERLAP_WORDS)
+        const chunkStartIdx = getUncutStart(words, Math.max(0, startIdx - this.OVERLAP_WORDS))
 
         this.lastSentWords = words
 
@@ -130,26 +131,6 @@ export class Transcript {
     }
 
     private static calculateStartIndex(words: string[]): number {
-        if (!this.lastSentWords.length) return 0
-
-        const last = this.lastSentWords.map((w) => w.toLowerCase())
-        const curr = words.map((w) => w.toLowerCase())
-
-        // 1. Direct prefix match
-        let prefixCount = 0
-        while (prefixCount < last.length && prefixCount < curr.length && last[prefixCount] === curr[prefixCount]) {
-            prefixCount++
-        }
-        if (prefixCount > 0 && prefixCount >= last.length - 3) return prefixCount
-
-        // 2. Seam match
-        const maxSeam = Math.min(last.length, curr.length, 30)
-        for (let seam = maxSeam; seam >= 3; seam--) {
-            const tail = last.slice(-seam)
-            const head = curr.slice(0, seam)
-            if (tail.every((w, idx) => w === head[idx])) return seam
-        }
-
-        return 0
+        return getKnownWordsCount(this.lastSentWords, words)
     }
 }

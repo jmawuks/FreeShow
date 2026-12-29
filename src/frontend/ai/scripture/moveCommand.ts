@@ -32,6 +32,17 @@ const clean = (word: string) =>
         .replace(/[’`]/g, "'")
         .replace(/[^a-z0-9']/g, "")
 
+/** "back to Genesis", returns the name of the book if no chapter is mentioned */
+export function findBackToBook(words: string[], bookNames: string[]): string | null {
+    const text = words.map(clean).join(" ")
+    const books = bookNames.map((a) => a.toLowerCase()).filter(Boolean)
+    if (!books.length) return null
+
+    const regex = new RegExp(`\\b(?:back to|return to|returning to) (?:the book of |our verse in |our scripture in )?(${books.join("|")})\\b(?!'|(?: chapter| verse)? (?:\\d|(?:one|two|three|four|five|six|seven|eight|nine|ten|eleven|twelve|[a-z]+teen|twenty|thirty|forty|fifty|sixty|seventy|eighty|ninety)\\b))`, "g")
+    const match = [...text.matchAll(regex)].at(-1)
+    return match ? bookNames.find((a) => a.toLowerCase() === match[1]) || null : null
+}
+
 /** the last command in the words, it has to start a sentence or be on its own */
 export function findMoveCommand(words: string[], fromIndex = 0): MoveCommand | null {
     const cleaned = words.map(clean)
