@@ -37,7 +37,7 @@ export class AiManager {
     private static lastMatch: number = 0
     private static MAX_LLM_REQUEST_AFTER_MATCH = 5000
     private static latestSearchId: number = 0
-    private static UNFINISHED = /\b(?:twenty|thirty|forty|fifty|sixty|seventy|eighty|ninety|hundred|[2-9]0|\d00|and|to|through|verses?)[\s.,]*$/i
+    private static UNFINISHED = /\b(?:twenty|thirty|forty|fifty|sixty|seventy|eighty|ninety|hundred|[2-9]0|\d00|and|to|through|verses?|read (?:(?:this|that|the|it) )?(?:verse )?one(?: (?:two|to))?)[\s.,]*$/i
     private static UNFINISHED_TIME = 1300 // a bit more than the time between recognised words
 
     static async processSTTChunk(chunk: SpokenChunk) {
@@ -235,6 +235,7 @@ export class AiManager {
         if (match.type === "empty" || !match.content) return
         if (match.type === "scripture" && this.getLiveReference() === match.content) return
         if (match.type === "scripture" && this.isRepeated(match)) return
+        if (this.isMisheardBook(match)) match = { ...match, explicit: true }
         if (this.isChapterMention(match)) {
             // "I am in Psalm 46" when that is on screen
             if (this.getLiveReference().split(":")[0] === match.content.split(":")[0]) return
@@ -272,6 +273,21 @@ export class AiManager {
 
         const suggestion = { ...suggestionDraft, action: "present", trigger }
         this.addSuggestion(suggestion)
+    }
+
+    // "Isaiah 4:6" was heard, but what is read is Hosea 4:6
+    private static MISHEARD_BOOK_CONFIDENCE = 88
+    private static MISHEARD_BOOK_WORDS = 60
+    private static isMisheardBook(match: MatchResult): boolean {
+        const live = this.getLiveReference()
+        const presentedAt = this.presented.get(live)
+        if (match.scriptureMatchType !== "content" || match.confidence < this.MISHEARD_BOOK_CONFIDENCE || presentedAt === undefined) return false
+        if (this.position - presentedAt > this.MISHEARD_BOOK_WORDS || this.readVerses.last === live) return false
+
+        const split = (reference: string) => reference.match(/^(.+) (\d+:\d+)/) || []
+        const [, book, verse] = split(match.content)
+        const [, liveBook, liveVerse] = split(live)
+        return !!verse && verse === liveVerse && book !== liveBook
     }
 
     // "Psalm 46 has a secret, look at verse 2" is about that chapter and not the one on screen
@@ -527,6 +543,10 @@ export class AiManager {
         if (match.explicit && match.confidence >= 98) return false
         if (!match.explicit && match.confidence < 75) return true
 
+        if (this.isChapterMention(match)) {
+            this.returnedTo = match.content
+            this.mentionedPosition = this.position
+        }
         this.pinned = { reference: match.content, text: "" }
         const others = finder.results.filter((a) => a.reference !== match.content && !(match.explicit && a === finder.results[0]))
         this.setFinder({ ...finder, results: [this.pinned, ...others].slice(0, 3) })
@@ -756,8 +776,11 @@ export class AiManager {
     /** many verses are similar to the one being read */
     private static isReadingOther(match: MatchResult) {
         if (match.scriptureMatchType !== "content" || this.position - this.readingPosition > this.READING_WORDS) return false
+        // the last words of the previous verse
+        const live = this.getLiveReference()
+        if (live === this.nextVerse.reference && match.content === this.nextVerse.from && this.position - (this.presented.get(live) ?? -100) < this.READING_WORDS) return true
         // the next verse is already suggested
-        return match.content === this.nextVerse.reference || match.content.split(":")[0] !== this.getLiveReference().split(":")[0]
+        return match.content === this.nextVerse.reference || match.content.split(":")[0] !== live.split(":")[0]
     }
 
     private static async getVerseWords(reference: string, tabId: string): Promise<string[]> {

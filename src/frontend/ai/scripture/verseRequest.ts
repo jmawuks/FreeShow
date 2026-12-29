@@ -18,9 +18,9 @@ const SAYS = "(?:says?|said|saying|talks?|talked|talking|speaks?|spoke|tells?|to
 
 const PATTERNS: { regex: string; after?: "book" | "before" | "unsure" }[] = [
     // "find that verse", "get me the scripture", but not "give me the next verse" or "find verse 12"
-    { regex: `(?:${FIND}|get|give|giving|show|pull up|bring up)(?: for)?(?: me| us)?(?: (?!next|previous|last|same|first|whole|in|from)[a-z']+){0,3}? ${VERSE}(?! \\d| (?:one|two|three|four|five|six|seven|eight|nine|ten|eleven|twelve|[a-z]+teen|twenty|thirty|forty|fifty|sixty|seventy|eighty|ninety)\\b)` },
+    { regex: `(?:${FIND}|(?<!(?<!\\b(?:can|could|will|would) )you )get|give|giving|show|pull up|bring up)(?: for)?(?: me| us)?(?: (?!next|previous|last|same|first|whole|in|from)[a-z']+){0,3}? ${VERSE}(?! \\d| (?:one|two|three|four|five|six|seven|eight|nine|ten|eleven|twelve|[a-z]+teen|twenty|thirty|forty|fifty|sixty|seventy|eighty|ninety)\\b)` },
     // "find the place", "find me where"
-    { regex: `${FIND}(?: for)?(?: me| us)?(?:(?: the| that| a)? (?:${PLACE}|one (?:about|where|that|with))| where| when)` },
+    { regex: `${FIND}(?: for)?(?: me| us)?(?:(?: the| that)? (?:${PLACE}|one (?:about|where|that|with))| where| when)` },
     // "find for me in Genesis 1"
     { regex: `${FIND}(?: it| something)?(?: for)?(?: me| us)?(?= (?:in|from) )`, after: "book" },
     // "find for me the steps of a righteous man", but not "find me a chair"

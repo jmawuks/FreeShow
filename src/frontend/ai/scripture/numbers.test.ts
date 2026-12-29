@@ -69,6 +69,20 @@ describe("normalizeNumbers - Multilingual", () => {
     })
 })
 
+describe("to", () => {
+    it("is not two after a number", () => {
+        expect(normalizeNumbers("Numbers twenty to see what is happening")).toContain("numbers 20 onto see")
+        expect(normalizeNumbers("Numbers twenty two verse five")).toContain("numbers 22 verse 5")
+    })
+})
+
+describe("counting in", () => {
+    it("is not a verse", () => {
+        expect(normalizeNumbers("everybody read this verse one two go hear the word")).not.toMatch(/\d/)
+        expect(normalizeNumbers("verse one to three")).toBe("verse 1-3")
+    })
+})
+
 describe("normalizeMishearings", () => {
     it("only changes for to four in a reference", () => {
         expect(normalizeMishearings("John for verse two")).toBe("john four verse two")

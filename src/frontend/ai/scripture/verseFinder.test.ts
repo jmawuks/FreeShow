@@ -63,7 +63,7 @@ describe("findVerseRequest", () => {
     ])("%s", (text) => {
         expect(findVerseRequest(words(text))).not.toBeNull()
     })
-    it.each(["Please find a seat in the front", "Please find me a chair for the pastor", "I find that when you begin to mention their names", "you will find the place where you belong", "I want God to find me faithful", "find your neighbour and tell them God is good", "Give me the next verse", "Find verse twelve", "The Bible says God is good", "There's a place for you here"])("ignores: %s", (text) => {
+    it.each(["Please find a seat in the front", "they'll look for a place in the US and then buy homes over there", "Please find me a chair for the pastor", "I find that when you begin to mention their names", "you will find the place where you belong", "I want God to find me faithful", "find your neighbour and tell them God is good", "Give me the next verse", "Find verse twelve", "The Bible says God is good", "There's a place for you here"])("ignores: %s", (text) => {
         expect(findVerseRequest(words(text))).toBeNull()
     })
     it("uses what was said before a question", () => {

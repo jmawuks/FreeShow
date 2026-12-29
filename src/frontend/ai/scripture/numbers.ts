@@ -48,6 +48,12 @@ const HUNDRED_PATTERN = new RegExp(`\\b(?:(\\d+|${MULTIPLIER_WORDS})\\s*)?(${HUN
 const ENGLISH_NUMBER = "\\d+|one|two|three|four|five|six|seven|eight|nine|ten|eleven|twelve|(?:thir|four|fif|six|seven|eigh|nine)teen|twenty|thirty|forty|fifty|sixty|seventy|eighty|ninety"
 const ENGLISH_RANGE_REGEX = new RegExp(`\\b(${ENGLISH_NUMBER})\\s+to\\s+(?=(?:verses?\\s+)?(?:${ENGLISH_NUMBER})\\b)`, "giu")
 
+// "start from Numbers twenty to see" is not 22
+const ENGLISH_TO_REGEX = /\b(twenty|thirty|forty|fifty|sixty|seventy|eighty|ninety) to(?=\s+(?!(?:verses?|chapter|and|from)\b)[a-z])/giu
+
+// "everybody read this verse, one two go" is not verse one
+const COUNT_IN_REGEX = /\b(?:one|1)[\s,]+(?:two|to|2)[\s,]+(?:(?:three|3)[\s,]+)?(?:ready[\s,]+)?go\b/giu
+
 function compoundValue(_: string, tens: string, units: string) {
     const tensVal = TENS_WORDS[tens.toLowerCase()] || 0
     const unitsVal = UNIT_WORDS[units.toLowerCase()] || ORDINAL_UNIT_WORDS[units.toLowerCase()] || 0
@@ -55,7 +61,7 @@ function compoundValue(_: string, tens: string, units: string) {
 }
 
 export function normalizeNumbers(text: string, bookNames?: string[]): string {
-    let normalized = text.toLowerCase().replace(ENGLISH_RANGE_REGEX, "$1 through ")
+    let normalized = text.toLowerCase().replace(COUNT_IN_REGEX, " ").replace(ENGLISH_RANGE_REGEX, "$1 through ").replace(ENGLISH_TO_REGEX, "$1 onto")
     // "let's go on to verse 4", but "Psalm to verse 4" is probably chapter 2
     const beforeChapter = new Set(["chapter", ...(bookNames || []).map((a) => a.toLowerCase().split(/\s+/).at(-1)), "psalms"])
     normalized = normalized.replace(/(^|[\p{L}\d]+\s+)to(?=\s+(?:verses?|chapter)\b)/gu, (match, previous) => (beforeChapter.has(previous.trim()) ? match : `${previous}onto`))
