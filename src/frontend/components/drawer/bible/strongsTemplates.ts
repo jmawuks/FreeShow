@@ -13,6 +13,7 @@ export const strongsExampleValues: StrongsValues = {
     strongs_definition: "love, i.e. affection or benevolence",
     strongs_usage: "charity, dear, love",
     strongs_origin: "from G25 (ἀγαπάω)",
+    strongs_root: "ἀγαπάω agapáō: to love (in a social or moral sense)",
     strongs_number: "G26",
     strongs_language: "Greek",
     strongs_translated: "love", // the word in the verse
@@ -77,6 +78,19 @@ export function splitStrongsVerse(before: string, word: string, after: string) {
     const [, start, middle, end] = word.match(/^([^\p{L}\p{N}]*)(.*?)([^\p{L}\p{N}]*)$/su) || ["", "", word, ""]
     // "~" is displayed when the verse is split
     return { before: clean(before + start).replace(/^[\s~]+/, ""), word: clean(middle), after: clean(end + after).trimEnd() }
+}
+
+const MAX_ROOTS = 2
+// a primitive word has no root, and what is mentioned after these is only a similar word
+const NO_ROOT_REGEX = /\b(?:compare|primitive|distin\w+|akin|identical|in the sense)\b/i
+// "from the same as H24" shares the root, it is not from that word
+const SHARED_ROOT_REGEX = /\b(?:same(?: \w+)? as|corresponding to(?: that of)?|(?:base|root|alternate) of)(?: the)? [HG]\d+/gi
+const NEGATIVE_PARTICLE = "G1"
+/** "probably from H2342 (חוּל); circular" -> H2342 */
+export function getRootIds(id: string, derivation: string): string[] {
+    const text = derivation.split(NO_ROOT_REGEX)[0].replace(SHARED_ROOT_REGEX, "")
+    const ids = [...text.matchAll(/\b([HG])0*(\d+)\b/g)].map((a) => a[1] + a[2])
+    return [...new Set(ids)].filter((a) => a !== id && a !== NEGATIVE_PARTICLE).slice(0, MAX_ROOTS)
 }
 
 // the article "the", and a word that only marks the object of a verb

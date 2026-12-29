@@ -104,6 +104,7 @@
                         {#if entry.definition}<p>{entry.definition}</p>{/if}
                         {#if entry.usage}<p class="faded"><T id="scripture.strongs_usage" />: {entry.usage}</p>{/if}
                         {#if entry.derivation}<p class="faded"><T id="scripture.strongs_derivation" />: {entry.derivation}</p>{/if}
+                        {#if entry.root}<p class="faded"><T id="scripture.strongs_root" />: {entry.root}</p>{/if}
                     {:else}
                         <p class="faded"><T id="scripture.strongs_missing" /></p>
                     {/if}

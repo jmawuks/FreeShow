@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest"
 import type { Item, Template } from "../../../../types/Show"
-import { defaultStrongsTemplates, fillStrongsItems, getMainStrongsEntry, getStrongsTemplateId, isLowerThird, isStrongsTemplate, splitStrongsVerse, strongsExampleValues } from "./strongsTemplates"
+import { defaultStrongsTemplates, fillStrongsItems, getMainStrongsEntry, getRootIds, getStrongsTemplateId, isLowerThird, isStrongsTemplate, splitStrongsVerse, strongsExampleValues } from "./strongsTemplates"
 
 const item = (...lines: string[][]): Item => ({ type: "text", style: "top: 0px;", align: "", lines: lines.map((parts) => ({ align: "", text: parts.map((value) => ({ value, style: "color: red;" })) })) })
 const text = (items: Item[]) => items.map((a) => a.lines?.map((b) => b.text.map((c) => c.value).join("")))
@@ -78,5 +78,23 @@ describe("getStrongsTemplateId", () => {
 
     it("ignores deleted templates", () => {
         expect(getStrongsTemplateId({ name: "", templateStrongs: "deleted" }, templates, "deleted too")).toBe("strongs")
+    })
+})
+
+describe("getRootIds", () => {
+    it("finds the words it comes from", () => {
+        expect(getRootIds("H2341", "probably from H2342 (חוּל); circular")).toEqual(["H2342"])
+        expect(getRootIds("H29", "from H1 (אָב) and H3050 (יָהּ)")).toEqual(["H1", "H3050"])
+    })
+
+    it("ignores similar words", () => {
+        expect(getRootIds("H2616", "a primitive root; (compare H2603 (חָנַן))")).toEqual([])
+        expect(getRootIds("H3027", "a primitive word; in distinction from H3709 (כַּף), the closed one)")).toEqual([])
+        expect(getRootIds("H3", "from the same as H24 (אָבִיב)")).toEqual([])
+    })
+
+    it("reads other ways of writing it", () => {
+        expect(getRootIds("G2", "of Hebrew origin (H0175)")).toEqual(["H175"])
+        expect(getRootIds("G4", "from G1 (Α) (as a negative particle) and G922 (βάρος)")).toEqual(["G922"])
     })
 })
