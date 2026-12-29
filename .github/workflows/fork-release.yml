@@ -31,13 +31,12 @@ jobs:
       - name: Build app
         run: npm run build
 
-      - name: Build installer and publish release
-        env:
-          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-        run: npx electron-builder --config config/building/electron-builder.local.yaml --win --x64 --publish always
+      - name: Build installer
+        run: npx electron-builder --config config/building/electron-builder.local.yaml --win --x64 --publish never
 
-      - name: Add release notes
+      # in one step, as electron-builder can create the release twice when it uploads many files at once
+      - name: Publish release
         shell: bash
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-        run: gh release edit "$GITHUB_REF_NAME" --notes-file .github/fork-release-notes.md
+        run: gh release create "$GITHUB_REF_NAME" dist/*.exe dist/*.exe.blockmap dist/latest.yml bibles/*.fsb --verify-tag --latest --title "${GITHUB_REF_NAME#v}" --notes-file .github/fork-release-notes.md
