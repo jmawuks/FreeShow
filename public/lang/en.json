@@ -1624,7 +1624,15 @@
         "search": "Search in the Bible",
         "strongs_usage": "KJV usage",
         "strongs_derivation": "Origin",
-        "strongs_missing": "No definition found."
+        "strongs_missing": "No definition found.",
+        "strongs_greek": "Greek",
+        "strongs_hebrew": "Hebrew",
+        "strongs_text": "Text on the slide",
+        "strongs_new_template": "New template from this one",
+        "strongs_template_verse": "Word + verse",
+        "strongs_template_word": "Word",
+        "strongs_template_study": "Word study",
+        "strongs_template_lower": "Word lower third"
     },
     "filter": {
         "blur": "Blur",

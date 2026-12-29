@@ -19,6 +19,7 @@ import { runAction, slideHasAction } from "../actions/actions"
 import type { API_output_style } from "../actions/api"
 import { getInteraction } from "../drawer/pages/interactions"
 import { getCurrentTimerValue, getTimeUntilClock, playPauseGlobal } from "../drawer/timers/timers"
+import { strongsExampleValues } from "../drawer/bible/strongsTemplates"
 import { getDynamicValue } from "../edit/scripts/itemHelpers"
 import { getTextLines } from "../edit/scripts/textStyle"
 import { clearBackground, clearOverlays, clearTimers } from "../output/clear"
@@ -968,8 +969,8 @@ export function replaceDynamicValues(text: string, { showId, layoutId, slideInde
     const currentShow = showId ? _show(showId).get() || null : null
     if (type === "show" && !currentShow) return ""
 
-    // remove unused scripture dynamic values ({scripture_X} / {scriptureNUM_X})
-    const regex = /\{scripture(?:\d+)?_[^}]*\}/g
+    // remove unused scripture dynamic values ({scripture_X} / {scriptureNUM_X} / {strongs_X})
+    const regex = /\{(?:scripture(?:\d+)?|strongs)_[^}]*\}/g
     if (regex.test(text) && !popup) text = text.replace(regex, "")
 
     const validIds = getValidDynamicIds(mode || "")
@@ -1394,7 +1395,10 @@ const scriptureDynamicValues = {
     // not replaced directly, but the style is used:
     scripture_number: () => "1",
     scripture_red_jesus: () => "Words",
-    scripture_undertitle: () => "Title"
+    scripture_undertitle: () => "Title",
+
+    // only used when presenting a Strong's definition
+    ...Object.fromEntries(Object.entries(strongsExampleValues).map(([id, value]) => [id, () => value]))
 }
 
 function getOffsetDate(offset = 0, unit: "date" | "month" | "year" | "hours" | "minutes" | "seconds" = "date") {

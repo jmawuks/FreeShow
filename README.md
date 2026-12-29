@@ -51,7 +51,7 @@ Reserved memory with two outputs, NDI and background videos. The physical memory
 
 ### Interlinear Bible
 
-OSIS and Zefania Bibles keep their Strong's numbers when imported. Ctrl+click a tagged word in the Scripture tab to see the original Greek or Hebrew word and its definition, present it, or make a show of it. Bibles imported before this have to be imported again.
+OSIS and Zefania Bibles keep their Strong's numbers when imported. Ctrl+click a tagged word in the Scripture tab to see the original Greek or Hebrew word and its definition, present it, or make a show of it. The dialog previews the slide on each output and has templates to choose from. Copy one to make your own in the template editor, any template with a `{strongs_...}` value shows up in the dialog. Bibles imported before this have to be imported again.
 
 A [KJV with Strong's numbers](bibles/README.md) is ready to import: [download KJV-Strongs.fsb](https://github.com/jmawuks/FreeShow/releases/latest/download/KJV-Strongs.fsb).
 

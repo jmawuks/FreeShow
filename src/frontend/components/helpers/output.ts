@@ -52,6 +52,7 @@ import {
     usageLog
 } from "../../stores"
 import { trackScriptureUsage } from "../../utils/analytics"
+import { fillStrongsItems, getStrongsTemplate, getStrongsTemplateId, hasStrongsValues, isStrongsTemplate } from "../drawer/bible/strongsTemplates"
 import { isMainWindow, isOutputWindow, newToast } from "../../utils/common"
 import { translateText } from "../../utils/language"
 import { confirmCustom } from "../../utils/popup"
@@ -1413,6 +1414,13 @@ export function mergeWithTemplate(slideItems: Item[], templateItems: Item[], add
     slideItems = clone(slideItems || []).filter(Boolean)
     if (!templateItems.length) return slideItems
 
+    // definition slides already have all the values
+    if (hasStrongsValues(customDynamicValues) && isStrongsTemplate({ items: templateItems })) {
+        const templateTypes = templateItems.map((a) => a?.type || "text")
+        const otherItems = isOutputStyle ? [] : slideItems.filter((a) => (a.type || "text") !== "text" && !templateTypes.includes(a.type || "text"))
+        return [...otherItems, ...fillStrongsItems(templateItems, customDynamicValues)]
+    }
+
     // only get items that are not from a template
     slideItems = slideItems.filter((a) => !a.fromTemplate)
 
@@ -1894,6 +1902,13 @@ export function getOutputTransitions(slideData: SlideData | null, styleTransitio
 export function getStyleTemplate(outSlide: OutSlide | null, currentStyle: Styles | undefined, slideDynamicValues?: { [key: string]: any }) {
     if (!currentStyle) return {} as Template
 
+    // Strong's definition
+    const isStrongs = outSlide?.id === "tempText" && hasStrongsValues(outSlide.customDynamicValues)
+    // a definition added to a show can be edited, so only change it when the style would have
+    if (isStrongs || (currentStyle.template && hasStrongsValues(slideDynamicValues))) {
+        return getStrongsTemplate(getStrongsTemplateId(currentStyle, get(templates), outSlide?.settings?.strongsTemplate), get(templates))
+    }
+
     // scripture
     const reference = _show(outSlide?.id).get("reference")
     // also check per-slide customDynamicValues so slides in non-scripture shows are detected correctly
@@ -1936,7 +1951,7 @@ export function setTemplateStyle(outSlide: OutSlide | null, currentStyle: Styles
     const isDrawerScripture = outSlide?.id === "temp"
     const slideItems = isDrawerScripture ? outSlide.tempItems : items
 
-    const customDynamicValues = isDrawerScripture ? outSlide.customDynamicValues : slideDynamicValues
+    const customDynamicValues = isDrawerScripture || outSlide?.id === "tempText" ? outSlide.customDynamicValues : slideDynamicValues
 
     const template = getStyleTemplate(outSlide, currentStyle, customDynamicValues)
     const templateItems = template.items || []

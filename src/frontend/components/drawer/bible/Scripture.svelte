@@ -5,6 +5,7 @@
     import type { VerseReference } from "json-bible/lib/reference"
     import { onMount } from "svelte"
     import { defaultBibleBookNames } from "../../../converters/bebliaBible"
+    import { splitStrongsVerse } from "./strongsTemplates"
     import { countWords, markStrongsWords, type StrongsTag, type StrongsVerse } from "../../../converters/strongs"
     import { activeEdit, activePopup, activeScripture, activeTriggerFunction, customScriptureBooks, notFound, openScripture, outLocked, outputs, popupData, resized, scriptureHistory, scriptureMode, scriptures, scriptureSettings, selected } from "../../../stores"
     import { escapeRegExp, wait } from "../../../utils/common"
@@ -307,6 +308,33 @@
         return (e.target as HTMLElement | null)?.closest?.<HTMLElement>(".strongs") || null
     }
 
+    // the verse before, at and after the word
+    function getStrongsVerse(wordElem: HTMLElement) {
+        const verseElem = wordElem.closest(".version-text, .verse")
+        if (!verseElem) return null
+
+        // many words can be translated from the same original word
+        const isSame = (elem: Element | null | undefined): elem is HTMLElement => elem instanceof HTMLElement && elem.dataset.strongs === wordElem.dataset.strongs
+        let first = wordElem
+        while (isSame(first.previousElementSibling) && !first.previousSibling?.textContent?.trim()) first = first.previousElementSibling
+        let last = wordElem
+        while (isSame(last.nextElementSibling) && !last.nextSibling?.textContent?.trim()) last = last.nextElementSibling
+
+        const range = document.createRange()
+        range.selectNodeContents(verseElem)
+        const verseNumber = verseElem.querySelector(":scope > .v")
+        if (verseNumber) range.setStartAfter(verseNumber)
+        range.setEndBefore(first)
+        const before = range.toString()
+        range.setStartBefore(first)
+        range.setEndAfter(last)
+        const text = range.toString()
+        range.selectNodeContents(verseElem)
+        range.setStartAfter(last)
+
+        return splitStrongsVerse(before, text, range.toString())
+    }
+
     function openStrongs(wordElem: HTMLElement, verseId: string) {
         const { id } = getVerseIdParts(verseId)
         const book = data[previewBibleId]?.bookData?.name || ""
@@ -314,9 +342,10 @@
 
         // letters only, no punctuation around
         const word = (wordElem.textContent || "").replace(/^[^\p{L}\p{N}]+|[^\p{L}\p{N}]+$/gu, "")
+        const version = wordElem.closest<HTMLElement>("[data-version]")?.dataset.version || $scriptures[previewBibleId]?.customName || $scriptures[previewBibleId]?.name || ""
 
         ctrlHeld = false
-        popupData.set({ strongs: wordElem.dataset.strongs || "", word, reference: `${book} ${chapter}${$scriptureSettings.referenceDivider || ":"}${id}` })
+        popupData.set({ strongs: wordElem.dataset.strongs || "", word, reference: `${book} ${chapter}${$scriptureSettings.referenceDivider || ":"}${id}`, version, verse: getStrongsVerse(wordElem) })
         activePopup.set("strongs_definition")
     }
 
@@ -1223,7 +1252,7 @@
                                             <div class="collection-versions">
                                                 {#each collectionVerses as cv, cvIndex}
                                                     <div class="version-item" class:repeated={cv.repeated} style="--version-color: {getVersionColor(cvIndex)}; --version-bg: {getVersionBgColor(cvIndex)}">
-                                                        <span class="version-text">
+                                                        <span class="version-text" data-version={cv.name}>
                                                             <!-- && cv.text !== collectionVerses.reduce((acc, v) => acc + v.text, "") -->
                                                             {#if cv.isSplit}
                                                                 <span style="opacity: 0.6; font-size: 0.85em; margin: 0; padding: 0;">~</span>
