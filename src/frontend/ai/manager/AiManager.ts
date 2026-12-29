@@ -4,6 +4,7 @@ import type { AiSuggestion, FinderState, MatchResult } from "../../../types/ai/A
 import type { ConfidenceLevels } from "../../../types/ai/AiSettings"
 import { startScripture } from "../../components/actions/apiHelper"
 import { loadJsonBible } from "../../components/drawer/bible/scripture"
+import { presentStrongs } from "../../components/drawer/bible/strongsDictionary"
 import { clone, keysToID } from "../../components/helpers/array"
 import { getFirstActiveOutput, setOutput } from "../../components/helpers/output"
 import { clearSlide } from "../../components/output/clear"
@@ -21,6 +22,8 @@ import type { FoundVerse } from "../scripture/verseFinder"
 import { getFinderBibleIds, getVerseFinder } from "../scripture/verseFinderIndex"
 import { findQuote, findVerseRequest } from "../scripture/verseRequest"
 import { findVersionRequest } from "../scripture/versionCommand"
+import { lookUpWord, type LookedUpWord } from "../scripture/wordLookup"
+import { findWordRequest, isBackToVerse } from "../scripture/wordRequest"
 
 // the last entry in the scripture history
 type LiveScripture = { tabId: string; book: number | string; chapter: number | string; verse: (number | string)[]; reference: string }
@@ -48,6 +51,9 @@ export class AiManager {
 
         this.position = chunk.position || 0
         if (this.detectClear(chunk)) return
+        if (await this.detectWord(chunk)) return
+        if (isCancelled()) return
+        if (this.detectBackToVerse(chunk)) return
         this.detectBackToBook(chunk)
         this.updateFinder(chunk)
         if (await this.detectMove(chunk)) return
@@ -623,6 +629,64 @@ export class AiManager {
         aiFinder.set(null)
     }
 
+    // MEANING OF A WORD
+
+    private static WORD_REQUEST_WORDS = 20
+    private static wordRequest = { position: -100, words: "", key: "" }
+    /** "take the meaning of Havilah", returns true if it was found now */
+    private static async detectWord(chunk: SpokenChunk) {
+        const words = chunk.words || []
+        const request = findWordRequest(words, Math.max(0, words.length - this.WORD_REQUEST_WORDS))
+        if (!request) return false
+
+        // the same words are received several times, and the last ones can still change
+        const history = get(scriptureHistory) as LiveScripture[]
+        const position = this.position - words.length + request.start
+        const isSame = Math.abs(position - this.wordRequest.position) <= 3
+        const spoken = `${request.words.join(" ")} ${request.language || ""} ${history.at(-1)?.reference || ""}`
+        if (isSame && this.wordRequest.words === spoken) return false
+        const isRecent = position - this.wordRequest.position < this.REPEAT_WORDS
+        this.wordRequest = { position, words: spoken, key: isRecent ? this.wordRequest.key : "" }
+
+        const found = await lookUpWord(request, [...history].reverse(), this.getActiveBibleId())
+        if (!found || this.wordRequest.words !== spoken || this.wordRequest.key === found.key) return false
+        this.wordRequest.key = found.key
+
+        // "find me the meaning of..." is not about finding a verse
+        if (get(aiFinder)) {
+            if (request.isUnsure) return false
+            this.closeFinder()
+        }
+        this.finderHandledAt = this.position
+
+        const isAuto = get(ai).scripture?.words === "auto" && found.isOnScreen && (!request.isUnsure || found.isName) && !get(outLocked)
+        this.addSuggestion({ id: uid(5), timestamp: Date.now(), action: isAuto ? "presented" : "word", content: found.name, confidence: 0, ...(isAuto ? {} : { trigger: () => this.presentWord(found) }) })
+        if (isAuto) this.presentWord(found)
+        this.lastMatch = Date.now()
+        return true
+    }
+
+    private static presentWord(found: LookedUpWord) {
+        if (get(outLocked)) return
+        // "next verse" is still about the verse that was on screen
+        const reference = this.getLiveReference() || this.returnedTo
+        this.storePrevious("")
+        aiFinder.set(null)
+        presentStrongs(found.values)
+        this.outputUpdate("")
+        this.returnedTo = reference
+    }
+
+    private static detectBackToVerse(chunk: SpokenChunk) {
+        if (!this.returnedTo || getFirstActiveOutput()?.out?.slide?.id !== "tempText" || !isBackToVerse(chunk.words || [])) return false
+        if (this.position - this.commandPosition < 10) return false
+        this.commandPosition = this.position
+
+        this.presented.delete(this.returnedTo)
+        this.newMatch({ type: "scripture", content: this.returnedTo, confidence: 97, explicit: true })
+        return true
+    }
+
     // MOVE
 
     private static MIN_COMMAND_WORDS = 4
@@ -646,6 +710,7 @@ export class AiManager {
         const setting = get(ai).scripture?.confidence || "ask"
         const trigger = () => {
             this.storePrevious("")
+            this.pending = { content: "", time: 0 }
             clearSlide()
         }
         if (setting === "ask") this.addSuggestion({ id: uid(5), timestamp: Date.now(), action: "clear", content: "", confidence: 100, trigger })
@@ -820,7 +885,7 @@ export class AiManager {
         const { slide, scripture, content } = this.previous
 
         // something else has been shown since
-        if (content && this.getLiveReference() !== content) {
+        if (this.getLiveReference() !== content) {
             this.previous = null
             return false
         }
@@ -860,8 +925,13 @@ export class AiManager {
 
     private static SUGGESTION_MAX_AGE = 5 * 60 * 1000 // 5 minutes
     private static SUGGESTION_LIMIT = 15
+    private static WORD_DURATION = 12000
     private static addSuggestion(content: AiSuggestion) {
-        this.setSmartAction(content)
+        // what was asked for is more important than a guess
+        const current = get(aiSmartAction)
+        const isAskedFor = current?.action === "word" && Date.now() - current.timestamp < this.WORD_DURATION
+        const isGuess = content.action === "next" || (content.action === "present" && content.confidence < 97)
+        if (!isAskedFor || !isGuess) this.setSmartAction(content)
 
         aiSuggestions.update((list) => {
             const now = Date.now()

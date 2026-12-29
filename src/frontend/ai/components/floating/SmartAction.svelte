@@ -61,6 +61,10 @@
                         <Icon id="next" white />
                         <p>{translateText("ai.up_next")}:</p>
                         <span style="font-weight: bold;">{smartAction.content}</span>
+                    {:else if smartAction?.action === "word"}
+                        <Icon id="search" white />
+                        <p>{translateText("ai.show_meaning")}:</p>
+                        <span style="font-weight: bold;">{smartAction.content}</span>
                     {:else if smartAction?.action === "clear"}
                         <Icon id="clear" white />
                         <p>{translateText("ai.click_to_clear")}</p>
