@@ -41,10 +41,21 @@ const HUNDRED_WORD_KEYS = Object.keys(HUNDREDS_WORDS)
 const MULTIPLIER_WORDS = [...Object.keys(UNIT_WORDS), ...Object.keys(ORDINAL_UNIT_WORDS)].sort((a, b) => b.length - a.length).join("|")
 
 // Hundred regex: matches "2 cent 16", "deux cents seize", "to hundre og seksten", "one hundred and nineteen", etc.
-const HUNDRED_PATTERN = new RegExp(`\\b(?:(\\d+|${MULTIPLIER_WORDS})\\s*)?(${HUNDRED_WORD_KEYS})\\s*(?:(?:${CONNECTOR_PATTERN})\\s*)?(\\d+|${SORTED_NUMBER_WORDS.join("|")})?\\b`, "giu")
+const TENS_AND_UNITS = `(?:${TENS_KEYS})[\\s-]+(?:(?:${CONNECTOR_PATTERN})[\\s-]+)?(?:${UNITS_KEYS})(?![\\p{L}])`
+const HUNDRED_PATTERN = new RegExp(`\\b(?:(\\d+|${MULTIPLIER_WORDS})\\s*)?(${HUNDRED_WORD_KEYS})\\s*(?:(?:${CONNECTOR_PATTERN})\\s*)?(\\d+|${TENS_AND_UNITS}|${SORTED_NUMBER_WORDS.join("|")})?\\b`, "giu")
+
+// "to" is also a Norwegian number, but not between two English numbers: "verse four to seven"
+const ENGLISH_NUMBER = "\\d+|one|two|three|four|five|six|seven|eight|nine|ten|eleven|twelve|(?:thir|four|fif|six|seven|eigh|nine)teen|twenty|thirty|forty|fifty|sixty|seventy|eighty|ninety"
+const ENGLISH_RANGE_REGEX = new RegExp(`\\b(${ENGLISH_NUMBER})\\s+to\\s+(?=(?:verses?\\s+)?(?:${ENGLISH_NUMBER})\\b)`, "giu")
+
+function compoundValue(_: string, tens: string, units: string) {
+    const tensVal = TENS_WORDS[tens.toLowerCase()] || 0
+    const unitsVal = UNIT_WORDS[units.toLowerCase()] || ORDINAL_UNIT_WORDS[units.toLowerCase()] || 0
+    return (tensVal + unitsVal).toString()
+}
 
 export function normalizeNumbers(text: string, bookNames?: string[]): string {
-    let normalized = text.toLowerCase()
+    let normalized = text.toLowerCase().replace(ENGLISH_RANGE_REGEX, "$1 through ")
     const bookFirstWords = bookNames?.length ? new Set(bookNames.map((b) => b.toLowerCase().split(/\s+/)[0])) : null
 
     // 1. Normalize "hundred" numbers (e.g., "deux cent seize" -> "216", "one hundred and nineteen" -> "119")
@@ -57,7 +68,8 @@ export function normalizeNumbers(text: string, bookNames?: string[]): string {
 
         let rem = 0
         if (remainder) {
-            rem = ALL_NUMBER_WORDS[remainder.toLowerCase()] || parseInt(remainder, 10) || 0
+            // "twenty one" is replaced in the same way as without a hundred
+            rem = ALL_NUMBER_WORDS[remainder.toLowerCase()] || parseInt(remainder.replace(COMPOUND_REGEX, compoundValue), 10) || 0
         }
 
         // If baseHundredVal already includes multiplier (e.g. doscientos = 200), don't multiply again
@@ -79,11 +91,7 @@ export function normalizeNumbers(text: string, bookNames?: string[]): string {
     })
 
     // 4. Normalize standard compound tens + units (e.g., "twenty five" -> "25", "vingt-trois" -> "23", "treinta y cinco" -> "35")
-    normalized = normalized.replace(COMPOUND_REGEX, (_, tens, units) => {
-        const tensVal = TENS_WORDS[tens.toLowerCase()] || 0
-        const unitsVal = UNIT_WORDS[units.toLowerCase()] || ORDINAL_UNIT_WORDS[units.toLowerCase()] || 0
-        return (tensVal + unitsVal).toString()
-    })
+    normalized = normalized.replace(COMPOUND_REGEX, compoundValue)
 
     // 5. Convert single-word cardinal and ordinal numbers ("trois" -> "3", "seize" -> "16", "eighth" -> "8")
     normalized = normalized.replace(SINGLE_NUMBER_REGEX, (match, _p1, offset, str) => {

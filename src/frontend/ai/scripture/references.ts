@@ -4,6 +4,10 @@ import { CHAPTER_PATTERN, JOINER_PATTERN, normalizeBookName, OF_PATTERN, ORDINAL
 export function normalizeReferences(text: string, cacheData: BibleCacheData): string {
     let normalized = text
 
+    // 0. Words between the chapter and the verse: "chapter 13, let's read from verse 4" -> "chapter 13 verse 4"
+    normalized = normalized.replace(new RegExp(`(\\d)[,.;]?\\s+(?:(?:and|so|now|i|let's|let|us|we|will|want|to|2|you|can|read|reading|start|starting|begin|beginning|look|looking|go|going|down|from|at|with|in|the)\\s+){1,9}(${VERSE_PATTERN})\\b`, "giu"), "$1 $2")
+    normalized = normalized.replace(new RegExp(`(\\d)\\s+(?:through|to)\\s+(?:${VERSE_PATTERN})\\s+(\\d)`, "giu"), "$1-$2")
+
     // 1. Remove punctuation that breaks numbered books and normalize ordinal book prefixes (e.g., "1, john 4" or "first, john" -> "1 john")
     normalized = normalized.replace(new RegExp(`\\b([1-3]|${ORDINAL_PREFIX_PATTERN})\\s*[,.\\-_]\\s*([\\p{L}]+)`, "giu"), "$1 $2")
     normalized = normalized.replace(new RegExp(`\\b(${ORDINAL_PREFIX_PATTERN})\\s+([\\p{L}]+)`, "giu"), (match) => normalizeBookName(match))

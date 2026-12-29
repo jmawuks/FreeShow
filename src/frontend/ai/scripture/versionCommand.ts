@@ -96,5 +96,20 @@ export function findVersionRequest(text: string, bibles: NamedBible[]): string |
         }
     }
 
+    if (found) return found.id
+
+    // "NIV please", "give me NIV" or "can I have the New King James"
+    for (const bible of bibles) {
+        for (const name of getSpokenNames(bible)) {
+            if (AMBIGUOUS_NAMES.has(name)) continue
+            const escaped = escapeRegExp(name)
+            const pattern = new RegExp(`(?:\\b(?:give (?:me|us)|can (?:i|we) (?:have|get|see)|let's (?:have|see|try)|show (?:me|us)|try|switch to) (?:it in )?(?:the )?|(?:^|[.?!,]\\s*)(?:the )?(?=\\S[^.?!,]*\\bplease\\b))(${escaped})(?:\\s${VERSION_WORD})?(?:,?\\splease\\b|\\s?[.?!,]|\\s?$)`, "g")
+            for (const match of spoken.matchAll(pattern)) {
+                if (found && (found.index > match.index || (found.index === match.index && found.length >= name.length))) continue
+                found = { id: bible.id, index: match.index, length: name.length }
+            }
+        }
+    }
+
     return found?.id ?? null
 }

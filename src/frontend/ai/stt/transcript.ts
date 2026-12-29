@@ -35,6 +35,7 @@ export class Transcript {
             if (part.interim) return { ...t, unprocessed: textPart }
 
             const wordCount = part.glue ? 0 : textPart.split(/\s+/).filter(Boolean).length
+            this.finalizedWords += wordCount
             this.pushed = [...this.pushed, { words: wordCount, confidence: part.confidence }].slice(-40)
 
             const separator = t.finalized && !part.glue ? " " : ""
@@ -77,6 +78,8 @@ export class Transcript {
     private static interimTimeout: ReturnType<typeof setTimeout> | null = null
     private static lastSentWords: string[] = []
     private static pushed: PushedWord[] = []
+    // never reset, used to know if the same words are received again
+    private static finalizedWords = 0
 
     private static confidenceOfLast(wordCount: number): number | undefined {
         let sum = 0
@@ -114,14 +117,16 @@ export class Transcript {
         return {
             chunkWithOverlap: words.slice(chunkStartIdx).join(" "),
             newWordsCount,
-            confidence: this.confidenceOfLast(newWordsCount)
+            confidence: this.confidenceOfLast(newWordsCount),
+            words,
+            position: this.finalizedWords + unprocessed.split(/\s+/).filter(Boolean).length
         }
     }
 
     private static resetState() {
         this.lastSentWords = []
         this.pushed = []
-        return { chunkWithOverlap: "", newWordsCount: 0 }
+        return { chunkWithOverlap: "", newWordsCount: 0, words: [] as string[], position: this.finalizedWords }
     }
 
     private static calculateStartIndex(words: string[]): number {

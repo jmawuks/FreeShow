@@ -12,6 +12,7 @@ export interface MatchResult {
     content: string // "scripture" = reference (e.g., "Genesis 1:1")
     confidence: number // 1-100
 
+    explicit?: boolean // the verse was named, not guessed from the words
     scriptureMatchType?: "content"
     scriptureTranslation?: string
     scriptureIsNewTranslation?: boolean
@@ -27,6 +28,12 @@ export interface AiSuggestion {
     trigger?: () => void
 
     scriptureTranslation?: string
+}
+
+/** verses that match a description, the operator picks one */
+export interface FinderState {
+    description: string
+    results: { reference: string; text: string }[]
 }
 
 // models

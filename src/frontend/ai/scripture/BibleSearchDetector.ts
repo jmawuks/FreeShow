@@ -8,7 +8,11 @@ import { normalizeReferences } from "./references"
 export class BibleSearchDetector {
     constructor(private cacheData: BibleCacheData) {}
 
-    public findReferenceMatch(cleanInput: string): MatchResult | null {
+    // "5 times" is not a chapter
+    private static NOT_CHAPTER = /^\s*(?:times?|years?|months?|weeks?|days?|hours?|minutes?|people|persons?|men|women|children|kids|miles?|cedis?|dollars?|pounds?|percent|o'?clock|am|pm)\b/i
+
+    /** @param verseOnly ignore a chapter mentioned without a verse */
+    public findReferenceMatch(cleanInput: string, verseOnly = false): MatchResult | null {
         if (!this.cacheData.refRegex) return null
 
         const globalRegex = new RegExp(this.cacheData.refRegex.source, "giu")
@@ -33,7 +37,8 @@ export class BibleSearchDetector {
             if (!chapterData) continue
 
             if (!startVerseNum) {
-                if (chapterData.verseCount < 1) continue
+                if (verseOnly || chapterData.verseCount < 1) continue
+                if (BibleSearchDetector.NOT_CHAPTER.test(cleanInput.slice(matchIndex + matchLength))) continue
                 return {
                     type: "scripture",
                     content: `${chapterData.bookName} ${chapterData.chapterNumber}:1`,
@@ -51,14 +56,15 @@ export class BibleSearchDetector {
             return {
                 type: "scripture",
                 content: referenceContent,
-                confidence: 98
+                confidence: 98,
+                explicit: true
             }
         }
 
         return null
     }
 
-    public findStandaloneVerseMatch(cleanInput: string, currentlyOutputted?: string | null): MatchResult | null {
+    public findStandaloneVerseMatch(cleanInput: string, currentlyOutputted?: string | null, verseOnly = false): MatchResult | null {
         const verseRegex = new RegExp(`\\b(?:${VERSE_PATTERN})\\s*(\\d+)(?:\\s*(?:[-–—]|${RANGE_PATTERN})\\s*(\\d+))?\\b`, "giu")
         const matches = Array.from(cleanInput.matchAll(verseRegex))
         if (matches.length === 0) return this.findNextVerseCue(cleanInput, currentlyOutputted)
@@ -74,7 +80,7 @@ export class BibleSearchDetector {
             const endVerseNum = match[2] ? parseInt(match[2], 10) : undefined
 
             const priorText = cleanInput.slice(0, matchIndex)
-            const inlineRef = this.findReferenceMatch(priorText)
+            const inlineRef = this.findReferenceMatch(priorText, verseOnly)
             const targetRef = inlineRef?.content || currentlyOutputted
 
             if (!targetRef) continue
@@ -97,7 +103,8 @@ export class BibleSearchDetector {
             return {
                 type: "scripture",
                 content: referenceContent,
-                confidence: isSequential ? 85 : 80
+                confidence: isSequential ? 85 : 80,
+                explicit: true
             }
         }
 
@@ -119,11 +126,21 @@ export class BibleSearchDetector {
         const current = currentlyOutputted ? this.parseReference(currentlyOutputted) : null
         if (!current) return null
 
-        const cue = Number(cleanInput.slice(-40).match(/\b(\d+)\b(?!.*\b\d+\b)/)?.[1])
+        const spoken = cleanInput.slice(-60).match(/(^|[.?!:;,]\s*|\s)(\d+)\b([^\d]*)$/)
+        const cue = Number(spoken?.[2])
         if (cue !== current.verse + 1 && cue !== current.verse + 2) return null
 
         const chapterData = this.cacheData.referenceIndex.get(`${current.book.toLowerCase()} ${current.chapter}`)
-        if (!chapterData || cue > chapterData.verseCount) return null
+        if (!spoken || !chapterData || cue > chapterData.verseCount) return null
+
+        // "she turned 17 last week" is not a verse, the words after have to be from it
+        const after = this.tokenizeText(spoken[3])
+        if (after.length) {
+            const verseId = chapterData.startVerseId + cue - 1
+            const verseWords = new Set(this.cacheData.verseTokens.subarray(this.cacheData.verseTokensOffsets[verseId], this.cacheData.verseTokensOffsets[verseId + 1]))
+            const matching = after.filter((a) => verseWords.has(this.cacheData.vocabToIdMap.get(a) ?? -1)).length
+            if (after.length < 2 || matching < after.length * 0.6) return null
+        } else if (!/[.?!:;,]/.test(spoken[1]) && cleanInput.trim() !== spoken[2]) return null
 
         return { type: "scripture", content: `${chapterData.bookName} ${chapterData.chapterNumber}:${cue}`, confidence: 85 }
     }
@@ -287,6 +304,8 @@ export class BibleSearchDetector {
 
     private evaluateContentMatch(allTokens: string[], windowSize: number, parsedCurrent: { book: string; chapter: number; verse: number } | null, upcomingVerseMap: Map<number, number>, currentlyOutputted?: string | null): { match: MatchResult | null; hasAnyCandidates: boolean; isAmbiguous: boolean } {
         const inputTokens = allTokens.slice(-windowSize)
+        // "they are, they are, they are" should not count three times
+        const lastIndexes = new Map(inputTokens.map((token, index) => [token, index]))
         const tokenThreshold = 0.3
         const totalTokensCount = inputTokens.length
 
@@ -295,7 +314,7 @@ export class BibleSearchDetector {
         for (let index = 0; index < inputTokens.length; index++) {
             const token = inputTokens[index]
             const wordId = this.cacheData.vocabToIdMap.get(token)
-            if (wordId === undefined) continue
+            if (wordId === undefined || lastIndexes.get(token) !== index) continue
 
             const idf = this.cacheData.wordIdf[wordId]
             if (idf <= tokenThreshold) continue
@@ -335,6 +354,7 @@ export class BibleSearchDetector {
 
         const oovIdf = Math.min(5.0, Math.log(this.cacheData.totalVerses + 1) * 0.5)
         const recentHighValueIdfSum = inputTokens.reduce((sum, token, index) => {
+            if (lastIndexes.get(token) !== index) return sum
             const wordId = this.cacheData.vocabToIdMap.get(token)
             const idf = wordId === undefined ? oovIdf : this.cacheData.wordIdf[wordId]
             if (idf <= tokenThreshold) return sum
@@ -371,6 +391,9 @@ export class BibleSearchDetector {
             let scoreRatio = recentHighValueIdfSum > 0 ? matchedQueryIdf / recentHighValueIdfSum : accumulatedIdf / matchedQueryIdf
 
             scoreRatio = Math.min(scoreRatio, 1.0)
+
+            // the phrase bonus is at most 1.6 and the position bonus 1.25, most verses can be skipped here
+            if (scoreRatio * 1.6 * (isCurrent || upcomingDist === 1 ? 1.25 : 1) < (isCurrent || upcomingDist === 1 ? 0.18 : 0.28)) continue
 
             // Bonus for phrase / consecutive word matches vs scattered words
             const phraseMatch = this.computePhraseMatch(verseId, queryWordIds)
@@ -477,7 +500,37 @@ export class BibleSearchDetector {
     }
 
     private readonly DEBUG_MODE = false
-    public async search(transcript: string, currentlyOutputted: string, isCancelled?: () => boolean): Promise<MatchResult | null> {
+    /** the verse(s) reached by moving from a reference */
+    public move(from: string, command: { type: string; amount: number; count: number }): string | null {
+        const match = from.match(/^(.+?)\s+(\d+):(\d+)\D*?(?:-(\d+)\D*)?$/)
+        if (!match) return null
+        const book = match[1].toLowerCase()
+        let chapter = Number(match[2])
+        let verse = command.amount > 0 && match[4] ? Number(match[4]) : Number(match[3])
+        const getChapter = (number: number) => this.cacheData.referenceIndex.get(`${book} ${number}`)
+
+        if (command.type === "chapter") {
+            chapter += command.amount
+            verse = 1
+        } else {
+            verse += command.amount
+            const current = getChapter(chapter)
+            if (current && verse > current.verseCount) {
+                chapter++
+                verse = 1
+            } else if (verse < 1) {
+                chapter--
+                verse = getChapter(chapter)?.verseCount || 0
+            }
+        }
+
+        const data = getChapter(chapter)
+        if (!data || verse < 1) return null
+        const last = Math.min(data.verseCount, verse + Math.max(1, command.count) - 1)
+        return `${data.bookName} ${chapter}:${verse}${last > verse ? `-${last}` : ""}`
+    }
+
+    public async search(transcript: string, currentlyOutputted: string, isCancelled?: () => boolean, verseOnly = false): Promise<MatchResult | null> {
         if (this.DEBUG_MODE) console.log("[DETECTION] Starting search with transcript:", transcript)
         if (isCancelled?.()) return null
 
@@ -491,7 +544,12 @@ export class BibleSearchDetector {
         if (this.DEBUG_MODE) console.log("[DETECTION] Mishearings corrected:", mishearingsCorrected)
         if (this.DEBUG_MODE) console.log("[DETECTION] Mishearings normalized:", mishearingsNormalized)
 
-        const refMatch = this.findReferenceMatch(mishearingsNormalized) || this.findReferenceMatch(rawNormalized) || this.findStandaloneVerseMatch(mishearingsNormalized, currentlyOutputted) || this.findStandaloneVerseMatch(rawNormalized, currentlyOutputted)
+        let refMatch = this.findReferenceMatch(mishearingsNormalized, verseOnly) || this.findReferenceMatch(rawNormalized, verseOnly)
+        if (!refMatch?.explicit) {
+            // "Romans chapter 8. I want us to look at verse 28"
+            const verseMatch = this.findStandaloneVerseMatch(mishearingsNormalized, currentlyOutputted, verseOnly) || this.findStandaloneVerseMatch(rawNormalized, currentlyOutputted, verseOnly)
+            if (verseMatch && (!refMatch || verseMatch.content.startsWith(refMatch.content.slice(0, refMatch.content.indexOf(":") + 1)))) refMatch = verseMatch
+        }
 
         if (this.DEBUG_MODE) console.log("[DETECTION] Reference match result:", refMatch)
 

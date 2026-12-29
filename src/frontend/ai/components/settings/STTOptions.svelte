@@ -6,8 +6,10 @@
     import Title from "../../../components/input/Title.svelte"
     import MaterialDropdown from "../../../components/inputs/MaterialDropdown.svelte"
     import Tip from "../../../components/main/Tip.svelte"
-    import { ai, mediaDownloads } from "../../../stores"
+    import { ai, language, mediaDownloads } from "../../../stores"
     import { resolveSttEngine, SpeechToText } from "../../stt/stt"
+    import { getSttLanguage, STT_LANGUAGES } from "../../stt/sttLanguage"
+    import { translateText } from "../../../utils/language"
 
     $: options = $ai.stt || {}
 
@@ -54,6 +56,25 @@
         })
     }
 
+    // LANGUAGE
+
+    $: spokenLanguage = getSttLanguage(options.engineOptions?.[selectedEngine]?.language, $language) || "auto"
+    $: languages = [{ value: "auto", label: translateText("ai.language_auto") }, ...getLanguageNames($language)]
+
+    function getLanguageNames(appLanguage: string) {
+        let names: Intl.DisplayNames | null = null
+        try {
+            names = new Intl.DisplayNames([(appLanguage || "en").replace("_", "-"), "en"], { type: "language" })
+        } catch (_) {}
+
+        return STT_LANGUAGES.map((code) => ({ value: code, label: names?.of(code) || code })).sort((a, b) => a.label.localeCompare(b.label))
+    }
+
+    function updateLanguage(value: string) {
+        const engineOptions = options.engineOptions || {}
+        updateValue("engineOptions", { ...engineOptions, [selectedEngine]: { ...engineOptions[selectedEngine], language: value } })
+    }
+
     // const sttEngines = {
     //     nemotron: { label: "Nemotron" }
     // }
@@ -79,6 +100,7 @@
 
 {#if status?.ready}
     <MaterialDropdown label="midi.input" options={microphones} value={options.micDeviceId || ""} on:change={(e) => updateValue("micDeviceId", e.detail)} />
+    <MaterialDropdown label="ai.spoken_language" options={languages} value={spokenLanguage} on:change={(e) => updateLanguage(e.detail)} />
 {:else}
     <Tip type="warning" value={status?.error || "No model available."} />
 {/if}

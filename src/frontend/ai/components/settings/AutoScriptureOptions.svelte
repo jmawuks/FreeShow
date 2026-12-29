@@ -1,6 +1,7 @@
 <script lang="ts">
     import Title from "../../../components/input/Title.svelte"
     import MaterialDropdown from "../../../components/inputs/MaterialDropdown.svelte"
+    import Tip from "../../../components/main/Tip.svelte"
     import { ai } from "../../../stores"
     import { translateText } from "../../../utils/language"
 
@@ -16,12 +17,21 @@
 
     const confidenceOptions = [
         { value: "ask", label: translateText("ai.confidence_ask") },
+        { value: "named", label: translateText("ai.confidence_named") },
         { value: "highest", label: translateText("ai.confidence_highest"), data: "> 95%" },
         { value: "high", label: translateText("ai.confidence_high"), data: "> 75%" },
         { value: "medium", label: translateText("ai.confidence_medium"), data: "> 50%" }
+    ]
+
+    const describedOptions = [
+        { value: "ask", label: translateText("ai.described_ask") },
+        { value: "auto", label: translateText("ai.described_auto") }
     ]
 </script>
 
 <Title label="tabs.scripture" icon="scripture" />
 
 <MaterialDropdown label="ai.auto_present" options={confidenceOptions} value={settings.confidence || "ask"} on:change={(e) => updateValue("confidence", e.detail)} />
+<MaterialDropdown label="ai.described" options={describedOptions} value={settings.described || "ask"} on:change={(e) => updateValue("described", e.detail)} />
+
+<Tip type="info" value="ai.shortcuts" top={10} />
