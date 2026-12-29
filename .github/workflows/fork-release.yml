@@ -51,7 +51,8 @@ jobs:
           if-no-files-found: error
 
   mac:
-    runs-on: macos-latest
+    # Intel, as GitHub often has no free Apple Silicon machines. It builds for both.
+    runs-on: macos-15-intel
     steps:
       - name: Check out Git repository
         uses: actions/checkout@v5
@@ -82,8 +83,10 @@ jobs:
 
       - name: Check signature and that the app starts
         run: |
+          file dist/mac*/FreeShow.app/Contents/MacOS/FreeShow
+          find dist/mac-arm64 -name "*.node" -exec file {} +
           for app in dist/mac*/FreeShow.app; do codesign --verify --deep --strict --verbose=2 "$app"; done
-          FS_MOCK_STORE_PATH="$(mktemp -d)" dist/mac-arm64/FreeShow.app/Contents/MacOS/FreeShow --user-data-dir="$(mktemp -d)" > app.log 2>&1 &
+          FS_MOCK_STORE_PATH="$(mktemp -d)" dist/mac/FreeShow.app/Contents/MacOS/FreeShow --user-data-dir="$(mktemp -d)" > app.log 2>&1 &
           pid=$!
           sleep 25
           head -c 5000 app.log
