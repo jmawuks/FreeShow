@@ -10,5 +10,9 @@ publish:
     repo: FreeShow
     releaseType: release
 
+# no Apple account: signed "ad-hoc", which Apple Silicon needs to open it, and not notarized
 mac:
-    identity: null
+    identity: "-"
+    hardenedRuntime: false
+
+afterSign: null

@@ -1,16 +1,20 @@
 name: Fork release
-# Builds the Windows installer and publishes it as a release, which the app updates from.
-# Set the new version in package.json (e.g. 1.6.9-fork.2), then push a tag with the same name: v1.6.9-fork.2
+# Builds the app for Windows and Mac, and publishes it as a release. The Windows app updates from it.
+# Set the new version in package.json (e.g. 1.6.9-fork.3), then push a tag with the same name: v1.6.9-fork.3
+# Pushing a branch that starts with "build/" only builds, to try it. Download it from the "Artifacts" section of the run.
 on:
+  workflow_dispatch:
   push:
     tags:
       - "v*-fork.*"
+    branches:
+      - "build/**"
 
 permissions:
-  contents: write
+  contents: read
 
 jobs:
-  publish_windows:
+  windows:
     runs-on: windows-2022
     steps:
       - name: Check out Git repository
@@ -22,6 +26,7 @@ jobs:
           node-version: 22
 
       - name: Check that the tag matches the version
+        if: github.ref_type == 'tag'
         shell: bash
         run: test "$GITHUB_REF_NAME" = "v$(node -p "require('./package.json').version")"
 
@@ -34,9 +39,84 @@ jobs:
       - name: Build installer
         run: npx electron-builder --config config/building/electron-builder.local.yaml --win --x64 --publish never
 
-      # in one step, as electron-builder can create the release twice when it uploads many files at once
+      - name: Upload
+        uses: actions/upload-artifact@v4
+        with:
+          name: FreeShow-windows
+          path: |
+            dist/*.exe
+            dist/*.exe.blockmap
+            dist/latest.yml
+          retention-days: 14
+          if-no-files-found: error
+
+  mac:
+    runs-on: macos-latest
+    steps:
+      - name: Check out Git repository
+        uses: actions/checkout@v5
+
+      - name: Install Node.js and NPM
+        uses: actions/setup-node@v5
+        with:
+          node-version: 22
+
+      # same as the official release: https://github.com/nodejs/node-gyp/issues/2869
+      - name: Install Python 3.11
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Install dmg-license
+        run: npm install --no-save dmg-license
+
+      - name: Build app
+        run: npm run build
+
+      # Apple Silicon and Intel
+      - name: Build disk images
+        run: npx electron-builder --config config/building/electron-builder.local.yaml --mac dmg --arm64 --x64 --publish never
+
+      - name: Check signature and that the app starts
+        run: |
+          for app in dist/mac*/FreeShow.app; do codesign --verify --deep --strict --verbose=2 "$app"; done
+          FS_MOCK_STORE_PATH="$(mktemp -d)" dist/mac-arm64/FreeShow.app/Contents/MacOS/FreeShow --user-data-dir="$(mktemp -d)" > app.log 2>&1 &
+          pid=$!
+          sleep 25
+          head -c 5000 app.log
+          kill -0 $pid
+          kill $pid
+
+      - name: Upload
+        uses: actions/upload-artifact@v4
+        with:
+          name: FreeShow-mac
+          path: dist/*.dmg
+          retention-days: 14
+          if-no-files-found: error
+
+  # in one step when everything is built, as electron-builder can create the release twice
+  publish:
+    needs: [windows, mac]
+    # a problem with the Mac build should not hold back Windows
+    if: ${{ !cancelled() && github.ref_type == 'tag' && needs.windows.result == 'success' }}
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - name: Check out Git repository
+        uses: actions/checkout@v5
+
+      - name: Download builds
+        uses: actions/download-artifact@v5
+        with:
+          path: release
+          merge-multiple: true
+
       - name: Publish release
-        shell: bash
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-        run: gh release create "$GITHUB_REF_NAME" dist/*.exe dist/*.exe.blockmap dist/latest.yml bibles/*.fsb --verify-tag --latest --title "${GITHUB_REF_NAME#v}" --notes-file .github/fork-release-notes.md
+        run: gh release create "$GITHUB_REF_NAME" release/* bibles/*.fsb --verify-tag --latest --title "${GITHUB_REF_NAME#v}" --notes-file .github/fork-release-notes.md

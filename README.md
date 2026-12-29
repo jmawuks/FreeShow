@@ -61,7 +61,9 @@ With the smart (AI) features listening, say for example "read that in the NIV" t
 
 ### Updates
 
-The app updates from the [releases of this fork](https://github.com/jmawuks/FreeShow/releases), currently for Windows only. It also looks at the official releases, and tells you once when there is a newer official version that this fork doesn't have yet.
+The app updates from the [releases of this fork](https://github.com/jmawuks/FreeShow/releases), with an installer for Windows. It also looks at the official releases, and tells you once when there is a newer official version that this fork doesn't have yet.
+
+On a Mac, download the `.dmg` file: `arm64` for Apple Silicon (M1 or newer), `x64` for Intel. It isn't approved by Apple, so macOS blocks it the first time: try to open it, then go to System Settings > Privacy & Security and choose Open Anyway. The app tells when there is an update, but it can't install it by itself on a Mac.
 
 To release a new version:
 
