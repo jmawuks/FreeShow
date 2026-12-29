@@ -6,12 +6,16 @@ import { startScripture } from "../../components/actions/apiHelper"
 import { keysToID } from "../../components/helpers/array"
 import { getFirstActiveOutput } from "../../components/helpers/output"
 import { setActiveScripture } from "../../converters/bible"
-import { ai, aiSmartAction, aiSuggestions, drawerTabsData, outputs, scriptures } from "../../stores"
+import { ai, aiSmartAction, aiSuggestions, drawerTabsData, outLocked, outputs, scriptureHistory, scriptures } from "../../stores"
 import { newToast } from "../../utils/common"
 import { getLLMManager } from "../llm/llmManager"
 import { BibleCacheManager } from "../scripture/BibleCacheManager"
 import { detectBibleVersion } from "../scripture/BibleVersionDetector"
 import { isReferenceWithin } from "../scripture/references"
+import { findVersionRequest } from "../scripture/versionCommand"
+
+// the last entry in the scripture history
+type LiveScripture = { tabId: string; book: number | string; chapter: number | string; verse: (number | string)[]; reference: string }
 
 export class AiManager {
     private static lastMatch: number = 0
@@ -47,13 +51,58 @@ export class AiManager {
     }
 
     private static async stringDetection(textChunk: string, isCancelled?: () => boolean) {
+        const requestedVersion = findVersionRequest(
+            textChunk,
+            keysToID(get(scriptures)).filter((a) => !a.collection)
+        )
+
         const scriptureMatch = await this.globalBibleDetection(textChunk, isCancelled)
+        if (isCancelled?.()) return null
+
+        // "read that in the NIV" is about the live verse, unless another one is mentioned
+        if (requestedVersion) {
+            const live = this.getLiveScripture()
+            const isLive = live && (!scriptureMatch || scriptureMatch.scriptureMatchType === "content" || isReferenceWithin(scriptureMatch.content, live.reference))
+            if (isLive) {
+                if (this.switchLiveVersion(live, requestedVersion)) return null
+            } else if (scriptureMatch) {
+                return { ...scriptureMatch, scriptureTranslation: requestedVersion, scriptureIsRequestedTranslation: true }
+            }
+        }
+
         if (scriptureMatch) return scriptureMatch
 
         const scriptureVersionMatch = await detectBibleVersion(textChunk, isCancelled)
         if (scriptureVersionMatch) return scriptureVersionMatch
 
         return null
+    }
+
+    private static getLiveScripture(): LiveScripture | null {
+        if (getFirstActiveOutput()?.out?.slide?.id !== "temp") return null
+        return get(scriptureHistory).at(-1) || null
+    }
+
+    private static VERSION_REQUEST_REPEAT = 10000
+    private static lastVersionRequest = { id: "", time: 0 }
+    /** shows the live verse in another translation, returns false if nothing should be done */
+    private static switchLiveVersion(live: LiveScripture, scriptureId: string): boolean {
+        if (get(outLocked) || live.tabId === scriptureId) return false
+
+        // the same words are received multiple times, don't switch again if changed back manually
+        const now = Date.now()
+        if (this.lastVersionRequest.id === scriptureId && now - this.lastVersionRequest.time < this.VERSION_REQUEST_REPEAT) return false
+        this.lastVersionRequest = { id: scriptureId, time: now }
+
+        const scriptureData = get(scriptures)[scriptureId]
+        const name = scriptureData?.customName || scriptureData?.name || ""
+        console.info("Changing live scripture translation:", name)
+
+        startScripture({ id: scriptureId, reference: `${live.book}.${live.chapter}.${live.verse.join(",")}` })
+        this.outputUpdate(live.reference)
+        this.lastMatch = now
+        this.addSuggestion({ id: uid(5), timestamp: now, action: "presented", content: `${live.reference} (${name})`, confidence: 100 })
+        return true
     }
 
     private static isPreloadStarted: boolean = false
@@ -141,7 +190,7 @@ export class AiManager {
             content: match.content,
             confidence: match.confidence
         }
-        if (match.scriptureIsNewTranslation) suggestionDraft.scriptureTranslation = match.scriptureTranslation
+        if (match.scriptureIsNewTranslation || match.scriptureIsRequestedTranslation) suggestionDraft.scriptureTranslation = match.scriptureTranslation
 
         const trigger = () => this.triggerMatchAction(match)
 
@@ -210,7 +259,7 @@ export class AiManager {
         if (match.type === "scripture_version") {
             if (match.scriptureTranslation) setActiveScripture(match.scriptureTranslation)
         } else if (match.type === "scripture") {
-            startScripture({ reference: match.content })
+            startScripture({ id: match.scriptureIsRequestedTranslation ? match.scriptureTranslation : undefined, reference: match.content })
             this.outputUpdate(match.content)
         }
     }

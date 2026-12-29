@@ -239,12 +239,20 @@
     const updateLinesTime = $currentWindow === "output" ? 50 : 10
     let linesTimeout: NodeJS.Timeout | null = null
     $: if (currentLineId) {
-        // don't update until all outputs has updated their "line" value
         if (linesTimeout) clearTimeout(linesTimeout)
-        linesTimeout = setTimeout(() => {
-            lines[currentLineId] = getOutputLines(slide!, currentStyle.lines) // , currentSlide
-            if (slide?.index !== undefined) lines[`${currentLineId}_${slide.index}`] = lines[currentLineId]
-        }, updateLinesTime)
+        linesTimeout = null
+
+        // the "line" value of other outputs only matters when the style splits the slide into lines
+        // set it right away otherwise, as a late change will restart the slide transition
+        if (!Number(currentStyle.lines || 0)) setLines(slide, 0)
+        // don't update until all outputs has updated their "line" value
+        else linesTimeout = setTimeout(() => setLines(slide, currentStyle.lines), updateLinesTime)
+    }
+    function setLines(outSlide: OutSlide | null, styleLines: number | undefined) {
+        if (!outSlide?.id) return
+        const newLines = getOutputLines(outSlide, styleLines)
+        lines[outSlide.id] = newLines
+        if (outSlide.index !== undefined) lines[`${outSlide.id}_${outSlide.index}`] = newLines
     }
 
     // metadata
@@ -400,7 +408,8 @@
                     pendingSlideRemounts = 0
                 }
             },
-            slide ? updateLinesTime : 0
+            // only styles splitting slides into lines have to wait for the "line" value of all outputs
+            slide && Number(currentStyle.lines || 0) ? updateLinesTime : 0
         )
     }
 </script>

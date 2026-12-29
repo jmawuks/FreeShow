@@ -637,6 +637,8 @@ export class OutputLifecycle {
     // Computes per-renderer pipeline depth: ceil(targetFps * minRtt) + 1.
     // Limits how many frames are allowed in-flight to prevent queue bloating while keeping throughput high.
     private static readonly RTT_WINDOW_SAMPLES = 300
+    // the first captures include device and shader setup (seconds), which would claim the whole pool for one output
+    private static readonly RTT_MIN_SAMPLES = 5
     // the addon's readback pool size
     private static addonMaxPool = 0
     private static get ADDON_MAX_POOL(): number {
@@ -839,6 +841,7 @@ export class OutputLifecycle {
     }
 
     private static deriveDepthFor(id: string, st: OffMainState) {
+        if (st.samples.length < this.RTT_MIN_SAMPLES) return
         const { minRtt } = this.uncontendedMins(st)
         if (!minRtt) return
         let derived = Math.max(1, Math.ceil((this.rendererTargetFps(id) * minRtt) / 1000) + 1)

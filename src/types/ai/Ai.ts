@@ -15,6 +15,7 @@ export interface MatchResult {
     scriptureMatchType?: "content"
     scriptureTranslation?: string
     scriptureIsNewTranslation?: boolean
+    scriptureIsRequestedTranslation?: boolean // asked for by the speaker
 }
 
 export interface AiSuggestion {

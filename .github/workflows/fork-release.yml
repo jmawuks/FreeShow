@@ -1,0 +1,43 @@
+name: Fork release
+# Builds the Windows installer and publishes it as a release, which the app updates from.
+# Set the new version in package.json (e.g. 1.6.9-fork.2), then push a tag with the same name: v1.6.9-fork.2
+on:
+  push:
+    tags:
+      - "v*-fork.*"
+
+permissions:
+  contents: write
+
+jobs:
+  publish_windows:
+    runs-on: windows-2022
+    steps:
+      - name: Check out Git repository
+        uses: actions/checkout@v5
+
+      - name: Install Node.js and NPM
+        uses: actions/setup-node@v5
+        with:
+          node-version: 22
+
+      - name: Check that the tag matches the version
+        shell: bash
+        run: test "$GITHUB_REF_NAME" = "v$(node -p "require('./package.json').version")"
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Build app
+        run: npm run build
+
+      - name: Build installer and publish release
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: npx electron-builder --config config/building/electron-builder.local.yaml --win --x64 --publish always
+
+      - name: Add release notes
+        shell: bash
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: gh release edit "$GITHUB_REF_NAME" --notes-file .github/fork-release-notes.md

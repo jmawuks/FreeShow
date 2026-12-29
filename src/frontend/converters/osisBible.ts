@@ -3,6 +3,7 @@ import { uid } from "uid"
 import { formatToFileName } from "../components/helpers/show"
 import { scriptures, scripturesCache } from "../stores"
 import { setActiveScripture } from "./bible"
+import { extractStrongs, prepareOsisStrongs } from "./strongs"
 import { xml2json } from "./xml"
 import { confirmCustom, promptCustom } from "../utils/popup"
 
@@ -29,9 +30,11 @@ export async function convertOSISBible(data: any[]) {
 }
 
 async function XMLtoObject(xml: string) {
-    const bible = xml2json(xml, true)?.osis?.osisText || {}
+    const bible = xml2json(prepareOsisStrongs(xml), true)?.osis?.osisText || {}
     let books: Book[] = []
 
+    // only one book
+    if (bible.div && !Array.isArray(bible.div)) bible.div = [bible.div]
     bible.div?.forEach((book, bookIndex) => {
         if (!book) return
 
@@ -59,7 +62,7 @@ async function XMLtoObject(xml: string) {
 
                 const verseNumber = verse["@osisID"].split(".")?.[2] ?? verseIndex + 1
 
-                verses.push({ number: verseNumber, text })
+                verses.push({ number: verseNumber, ...extractStrongs(text, bookNumber) })
             })
 
             chapters.push({ number: chapterNumber, verses })

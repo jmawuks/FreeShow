@@ -61,6 +61,10 @@
         "libraries": "Libraries used",
         "thanks": "Thanks to",
         "new_update": "New update available",
+        "official_update": "There's a new official FreeShow",
+        "official_update_tip": "Official FreeShow v$1 is out. Your version is built on v$2, so it doesn't have the newest official changes yet. Everything keeps working as usual, and the changes will reach you in an upcoming update of your version.",
+        "official_update_view": "See what's new in v$1",
+        "official_based": "Built on official FreeShow v$1",
         "download_latest": "Download the latest version",
         "download_auto": "You have auto update enabled, please wait a few minutes for the update to be downloaded and installed automatically, then restart the application.",
         "changes": "What's new"
@@ -531,6 +535,7 @@
         "export": "Export",
         "importing": "Importing...",
         "import_scripture": "Import scripture",
+        "strongs_definition": "Strong's definition",
         "create_collection": "Create collection",
         "scripture_show": "Scripture show options",
         "import_calendar": "Import calendar",
@@ -1616,7 +1621,10 @@
         "reference_at_bottom": "Move to bottom",
         "red_jesus": "Jesus words in red",
         "show_all": "Show all",
-        "search": "Search in the Bible"
+        "search": "Search in the Bible",
+        "strongs_usage": "KJV usage",
+        "strongs_derivation": "Origin",
+        "strongs_missing": "No definition found."
     },
     "filter": {
         "blur": "Blur",

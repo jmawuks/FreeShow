@@ -5,23 +5,29 @@
     import T from "../../helpers/T.svelte"
     import HRule from "../../input/HRule.svelte"
     import MaterialButton from "../../inputs/MaterialButton.svelte"
+    import { getReleasePage } from "../../../utils/checkForUpdates"
     import { registerPopupSubmit } from "../../../utils/popup"
+    import { OFFICIAL_VERSION } from "../../../utils/versions"
 
     registerPopupSubmit(download)
 
     let changelog = ($popupData.changelog || "").replaceAll("\r\n", "<br>").replaceAll("-", "•")
     let latestVersion = $popupData.latestVersion
+    let official = !!$popupData.official
 
     function download() {
-        const isBeta = latestVersion.includes("-beta")
-        sendMain(Main.URL, isBeta ? "https://github.com/ChurchApps/FreeShow/releases" : "https://freeshow.app/?download")
+        sendMain(Main.URL, getReleasePage(latestVersion, official))
 
         activePopup.set(null)
         popupData.set({})
     }
 </script>
 
-{#if $special.autoUpdates}
+{#if official}
+    <div class="auto_update" style="margin-bottom: 15px;">
+        <T id="about.official_update_tip" replace={[latestVersion, OFFICIAL_VERSION]} />
+    </div>
+{:else if $special.autoUpdates}
     <div class="auto_update">
         <T id="about.download_auto" />
     </div>
@@ -29,8 +35,12 @@
     <HRule title="setup.or" />
 {/if}
 
-<MaterialButton variant="contained" icon="download" on:click={download}>
-    <T id="about.download_latest" />
+<MaterialButton variant="contained" icon={official ? "launch" : "download"} on:click={download}>
+    {#if official}
+        <T id="about.official_update_view" replace={[latestVersion]} />
+    {:else}
+        <T id="about.download_latest" />
+    {/if}
 </MaterialButton>
 
 <div class="changelog">

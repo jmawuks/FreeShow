@@ -15,14 +15,15 @@ export class OutputSend {
         function sendToWindow(output: Output & { id: string }) {
             if ((msg.data?.id && msg.data.id !== output.id) || !output?.window || output.window.isDestroyed()) return
 
+            const windows = [output.window, output.captureWindow].filter((a) => a && !a.isDestroyed() && (!msg.windowId || a.webContents.id === msg.windowId))
+            if (!windows.length) return
+
             let tempMsg: Message = clone(msg)
             if (msg.channel === "OUTPUTS") tempMsg = onlySendToMatchingId(tempMsg, output.id)
             // per-output seq; the page reports the last one it applied
             ;(tempMsg as any).seq = RenderGroups.stamp(output.id)
 
-            output.window.webContents.send(OUTPUT, tempMsg)
-            const surface = (output as any).captureWindow
-            if (surface && !surface.isDestroyed()) surface.webContents.send(OUTPUT, tempMsg)
+            windows.forEach((a) => a!.webContents.send(OUTPUT, tempMsg))
 
             // if (!output.previewWindow || output.previewWindow.isDestroyed()) return
             // output.previewWindow.webContents.send(OUTPUT, tempMsg)

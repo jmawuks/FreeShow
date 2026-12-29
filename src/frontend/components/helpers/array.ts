@@ -39,14 +39,14 @@ export function moveToPos<T>(array: T, oldPos: number, newPos: number) {
 // OBJETS
 
 // sort objects in array by name
+// creating a collator is slow, and "localeCompare" with options does it for every comparison
+const nameCollator = new Intl.Collator()
+const numericNameCollator = new Intl.Collator(undefined, { numeric: true, sensitivity: "base" })
+
 export function sortByName<T extends Record<string, any>>(arr: T[], key: keyof T = "name", numberSort = true) {
     if (!Array.isArray(arr)) return []
-    return arr
-        .filter((a) => typeof a[key] === "string")
-        .sort((a, b) => {
-            if (!numberSort) return a[key].localeCompare(b[key])
-            return a[key].localeCompare(b[key], undefined, { numeric: true, sensitivity: "base" })
-        })
+    const collator = numberSort ? numericNameCollator : nameCollator
+    return arr.filter((a) => typeof a[key] === "string").sort((a, b) => collator.compare(a[key], b[key]))
 }
 
 // sort objects in array alphabeticly

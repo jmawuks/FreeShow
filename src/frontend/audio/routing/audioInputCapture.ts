@@ -21,8 +21,6 @@ interface CapturedAnalyzers {
     connectedSources: Set<AudioNode>
 }
 
-const ALWAYS_OBSERVED_NODES = new Set(["main", "drawer_audio", "speaker_default", "output_window"])
-
 export class AudioInputCapture {
     private static instance: AudioInputCapture
     public static getInstance(): AudioInputCapture {
@@ -32,7 +30,6 @@ export class AudioInputCapture {
     private analysers = new Map<string, CapturedAnalyzers>()
     private floatBuffers = new Map<string, Float32Array[]>()
     private lastCalcTimestamp = new Map<string, number>()
-    private lastQueryTimestamp = new Map<string, number>()
     private windowStreams = new Map<string, MediaStream>()
     private resultCache = new Map<string, InputVisualizerData>()
     private pendingCaptures = new Set<string>()
@@ -146,9 +143,9 @@ export class AudioInputCapture {
         }
     }
 
-    private isNodeObserved(nodeId: string): boolean {
-        if (ALWAYS_OBSERVED_NODES.has(nodeId) || nodeId.startsWith("output_win_sub_") || AudioAnalyser.hasSource(nodeId)) return true
-        return performance.now() - (this.lastQueryTimestamp.get(nodeId) || 0) < 3000
+    // inputs are captured once something reads their level (getOrCaptureEntry), so only keep those connected here
+    reconnectInput(nodeId: string, source: AudioNode) {
+        if (this.analysers.has(nodeId)) this.captureInput(nodeId, source)
     }
 
     private getOrCaptureEntry(nodeId: string): CapturedAnalyzers | undefined {
@@ -163,9 +160,11 @@ export class AudioInputCapture {
         return entry
     }
 
+    // the routing update this is part of captures every active node, so removing one here would only recreate it
+    // (each analyser holds about 1 MB until it's garbage collected)
     pruneStaleInputs(activeNodeIds: Set<string>) {
         for (const nodeId of this.analysers.keys()) {
-            if (!activeNodeIds.has(nodeId) || !this.isNodeObserved(nodeId)) {
+            if (!activeNodeIds.has(nodeId)) {
                 this.removeInput(nodeId)
             }
         }
@@ -194,13 +193,11 @@ export class AudioInputCapture {
     }
 
     getAnalysers(nodeId = "speaker_default"): AnalyserNode[] {
-        this.lastQueryTimestamp.set(nodeId, performance.now())
         return this.getOrCaptureEntry(nodeId)?.analysers || []
     }
 
     getVisualizerData(nodeId: string): InputVisualizerData | null {
         const now = performance.now()
-        this.lastQueryTimestamp.set(nodeId, now)
 
         const entry = this.getOrCaptureEntry(nodeId)
         if (!entry) return null

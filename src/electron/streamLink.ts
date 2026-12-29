@@ -5,6 +5,9 @@ import type { IpcRenderer } from "electron"
 type StreamLink = { ws: WebSocket; ring: { name: string; slotBytes: number } | null; spare: ArrayBuffer[] }
 
 export function installStreamLinks(ipcRenderer: IpcRenderer) {
+    // the main process has a larger thread pool for capturing, which windows would inherit (8 MB of memory per thread)
+    process.env.UV_THREADPOOL_SIZE = "4"
+
     let shmModule: any = undefined
     function loadShmModule() {
         if (shmModule !== undefined) return shmModule

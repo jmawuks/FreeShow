@@ -3,5 +3,12 @@ extends: config/building/electron-builder.yaml
 win:
     azureSignOptions: null
 
+# releases of this fork, the app also looks here for updates
+publish:
+    provider: github
+    owner: jmawuks
+    repo: FreeShow
+    releaseType: release
+
 mac:
     identity: null

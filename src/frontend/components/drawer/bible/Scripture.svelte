@@ -5,7 +5,8 @@
     import type { VerseReference } from "json-bible/lib/reference"
     import { onMount } from "svelte"
     import { defaultBibleBookNames } from "../../../converters/bebliaBible"
-    import { activeEdit, activeScripture, activeTriggerFunction, customScriptureBooks, notFound, openScripture, outLocked, outputs, resized, scriptureHistory, scriptureMode, scriptures, scriptureSettings, selected } from "../../../stores"
+    import { countWords, markStrongsWords, type StrongsTag, type StrongsVerse } from "../../../converters/strongs"
+    import { activeEdit, activePopup, activeScripture, activeTriggerFunction, customScriptureBooks, notFound, openScripture, outLocked, outputs, popupData, resized, scriptureHistory, scriptureMode, scriptures, scriptureSettings, selected } from "../../../stores"
     import { escapeRegExp, wait } from "../../../utils/common"
     import { translateText } from "../../../utils/language"
     import { getNormalizedKey } from "../../../utils/shortcuts"
@@ -126,7 +127,7 @@
     }
 
     // Get verses for all scriptures in a collection
-    function getCollectionVerses(verseId: string | number, _updater: any): { id: string; name: string; text: string; isSplit: boolean; repeated: boolean }[] {
+    function getCollectionVerses(verseId: string | number, _updater: any): { id: string; name: string; text: string; isSplit: boolean; repeated: boolean; strongs?: StrongsTag[]; firstWord?: number }[] {
         if (!isCollection) return []
 
         const { id, subverse } = getVerseIdParts(verseId)
@@ -148,14 +149,16 @@
                 try {
                     const verse = scriptureData.chapterData.getVerse(currentId)
                     const fullText = sanitizeVerseText(verse.getHTML() || verse?.data?.text || "")
+                    const strongs = (verse?.data as StrongsVerse | undefined)?.strongs
 
                     if (isSplit && fullText) {
                         const splitParts = splitText(fullText, splitChars, splitTolerance)
                         const part = splitParts[subverse - 1] || splitParts[splitParts.length - 1] || fullText
-                        return { id: scriptureId, name, text: part, isSplit: true, repeated: subverse > splitParts.length }
+                        const firstWord = countWords(splitParts.slice(0, splitParts.indexOf(part)).join(" "))
+                        return { id: scriptureId, name, text: part, isSplit: true, repeated: subverse > splitParts.length, strongs, firstWord }
                     }
 
-                    return { id: scriptureId, name, text: fullText, isSplit: false, repeated: false }
+                    return { id: scriptureId, name, text: fullText, isSplit: false, repeated: false, strongs }
                 } catch {
                     return { id: scriptureId, name, text: "", isSplit: false, repeated: false }
                 }
@@ -234,7 +237,8 @@
     let collectionSplitCounts: { [verseNumber: number]: number } = {}
     $: collectionSplitCounts = isCollection && splitEnabled && data && verses ? checkCollectionSplitSupport() : {}
 
-    let splittedVerses: (Verse & { id: string })[] = []
+    type SplittedVerse = Verse & StrongsVerse & { id: string; firstWord?: number }
+    let splittedVerses: SplittedVerse[] = []
     $: splittedVerses = updateSplitted(verses, $scriptureSettings, collectionSplitCounts)
     // Changing chapter selects verse 1 as a plain number. That plays every split part on one slide.
     // Keep just the first part, for a single Bible and for a collection.
@@ -270,7 +274,7 @@
         if (!verses) return []
         if (!$scriptureSettings.splitLongVerses) return verses.map((verse) => ({ ...verse, id: (verse.number || "").toString() + (verse.endNumber ? "-" + verse.endNumber : "") }))
 
-        const newVerses: (Verse & { id: string })[] = []
+        const newVerses: SplittedVerse[] = []
         verses.forEach((verse) => {
             const sanitizedVerse = sanitizeVerseText(verse.text)
             const newVerseStrings = splitText(sanitizedVerse, splitChars, splitTolerance)
@@ -282,7 +286,7 @@
             if (numParts > 1) {
                 for (let i = 0; i < numParts; i++) {
                     const text = newVerseStrings[i] || (i === 0 ? verse.text : "")
-                    newVerses.push({ ...verse, id: `${verse.number}_${i + 1}${end}`, text })
+                    newVerses.push({ ...verse, id: `${verse.number}_${i + 1}${end}`, text, firstWord: countWords(newVerseStrings.slice(0, i).join(" ")) })
                 }
             } else {
                 newVerses.push({ ...verse, id: `${verse.number}${end}`, text: newVerseStrings[0] || verse.text })
@@ -290,6 +294,53 @@
         })
 
         return newVerses
+    }
+
+    // STRONG'S
+
+    // show which words have a definition while Ctrl is held
+    let ctrlHeld = false
+    const updateCtrlHeld = (e: KeyboardEvent) => (ctrlHeld = e.ctrlKey || e.metaKey)
+
+    function getStrongsWord(e: MouseEvent): HTMLElement | null {
+        if (!e.ctrlKey && !e.metaKey) return null
+        return (e.target as HTMLElement | null)?.closest?.<HTMLElement>(".strongs") || null
+    }
+
+    function openStrongs(wordElem: HTMLElement, verseId: string) {
+        const { id } = getVerseIdParts(verseId)
+        const book = data[previewBibleId]?.bookData?.name || ""
+        const chapter = activeReference.chapters[activeReference.chapters.length - 1]
+
+        // letters only, no punctuation around
+        const word = (wordElem.textContent || "").replace(/^[^\p{L}\p{N}]+|[^\p{L}\p{N}]+$/gu, "")
+
+        ctrlHeld = false
+        popupData.set({ strongs: wordElem.dataset.strongs || "", word, reference: `${book} ${chapter}${$scriptureSettings.referenceDivider || ":"}${id}` })
+        activePopup.set("strongs_definition")
+    }
+
+    function verseMousedown(e: MouseEvent, verseId: string) {
+        // open the definition instead of changing the selection
+        if (getStrongsWord(e)) return
+        openVerse(updateVersesSelection(e, verseId))
+    }
+
+    function verseClick(e: MouseEvent, verseId: string) {
+        const strongsWord = getStrongsWord(e)
+        if (strongsWord) {
+            openStrongs(strongsWord, verseId)
+            return
+        }
+
+        openVerse(updateVersesSelection(e, verseId, true))
+        if (isActiveInOutput && !e.ctrlKey && !e.metaKey) playScripture()
+    }
+
+    function verseDblclick(e: MouseEvent) {
+        if (getStrongsWord(e)) return
+        if (isActiveInOutput && !e.ctrlKey && !e.metaKey) return
+        playScripture()
     }
 
     function buildVerseLabel(id: number, subverse: number, endNumber: number, showSuffix: boolean) {
@@ -1043,7 +1094,7 @@
     }
 </script>
 
-<svelte:window on:keydown={keydown} on:mouseup={mouseup} />
+<svelte:window on:keydown={keydown} on:keydown={updateCtrlHeld} on:keyup={updateCtrlHeld} on:blur={() => (ctrlHeld = false)} on:mouseup={mouseup} />
 
 <div class="scroll" style="flex: 1;overflow-y: auto;">
     <div class="main scripture">
@@ -1140,7 +1191,7 @@
                             <Loader />
                         {/if}
                     </div>
-                    <div class="verses context #scripture_verse" class:showFloatingButtons={$resized.rightPanelDrawer > 5 && splittedVerses.length > 10} bind:this={versesScrollElem} class:center={!splittedVerses.length}>
+                    <div class="verses context #scripture_verse" class:strongsActive={ctrlHeld} class:showFloatingButtons={$resized.rightPanelDrawer > 5 && splittedVerses.length > 10} bind:this={versesScrollElem} class:center={!splittedVerses.length}>
                         {#if isCollection && useOffset && splittedVerses.length}
                             <InputRow style="width: 100%;margin-bottom: 5px;">
                                 {#each activeScriptures as scriptureId, i}
@@ -1161,21 +1212,7 @@
                                 {@const collectionVerses = $scriptureSettings.showAllVersions && isCollection && $scriptureMode !== "grid" ? getCollectionVerses(content.id, $scriptures) : []}
 
                                 <!-- custom drag -->
-                                <span
-                                    id={content.id.toString()}
-                                    class="verse"
-                                    class:showAllText={$resized.rightPanelDrawer <= 5}
-                                    class:showAllVersions={$scriptureSettings.showAllVersions}
-                                    class:isActive
-                                    class:collection-verse={isCollection && $scriptureMode !== "grid"}
-                                    data-title="{text}<br><br>{translateText('tooltip.scripture')}"
-                                    draggable="true"
-                                    on:mousedown={(e) => openVerse(updateVersesSelection(e, content.id))}
-                                    on:click={(e) => openVerse(updateVersesSelection(e, content.id, true))}
-                                    on:click={(e) => (isActiveInOutput && !e.ctrlKey && !e.metaKey ? playScripture() : false)}
-                                    on:dblclick={(e) => (isActiveInOutput && !e.ctrlKey && !e.metaKey ? false : playScripture())}
-                                    role="none"
-                                >
+                                <span id={content.id.toString()} class="verse" class:showAllText={$resized.rightPanelDrawer <= 5} class:showAllVersions={$scriptureSettings.showAllVersions} class:isActive class:collection-verse={isCollection && $scriptureMode !== "grid"} data-title="{text}<br><br>{translateText('tooltip.scripture')}" draggable="true" on:mousedown={(e) => verseMousedown(e, content.id)} on:click={(e) => verseClick(e, content.id)} on:dblclick={verseDblclick} role="none">
                                     <span class="v" style={endNumber && subverse && showSuffixInPicker ? "width: 60px;" : ""}
                                         >{verseLabel.base}{#if verseLabel.suffix}<span style="padding: 0;color: var(--text);opacity: 0.5;font-size: 0.8em;">{verseLabel.suffix}</span>{/if}</span
                                     >
@@ -1191,13 +1228,13 @@
                                                             {#if cv.isSplit}
                                                                 <span style="opacity: 0.6; font-size: 0.85em; margin: 0; padding: 0;">~</span>
                                                             {/if}
-                                                            {@html formatBibleText(cv.text, true)}
+                                                            {@html markStrongsWords(formatBibleText(cv.text, true), cv.strongs, cv.firstWord)}
                                                         </span>
                                                     </div>
                                                 {/each}
                                             </div>
                                         {:else}
-                                            {@html text}
+                                            {@html markStrongsWords(text, content.strongs, content.firstWord)}
                                         {/if}
                                     {/if}
                                 </span>
@@ -1401,6 +1438,17 @@
         padding: 10px;
 
         display: none;
+    }
+    .main .verses :global(.strongs) {
+        padding: 0;
+        background-color: transparent !important;
+    }
+    .main .verses.strongsActive :global(.strongs) {
+        text-decoration: underline dotted var(--secondary);
+        cursor: help;
+    }
+    .main .verses.strongsActive :global(.strongs:hover) {
+        color: var(--secondary);
     }
     .main copy {
         opacity: 0.5;
