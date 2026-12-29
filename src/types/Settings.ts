@@ -34,6 +34,7 @@ export interface Styles {
     templateScripture_2?: string
     templateScripture_3?: string
     templateScripture_4?: string
+    templateStrongs?: string // Strong's definition
     metadata?: Metadata
 }
 
