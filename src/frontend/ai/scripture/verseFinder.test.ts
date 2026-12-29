@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest"
 import { normalizeNumbers } from "./numbers"
 import { findBackToBook, findMoveCommand } from "./moveCommand"
 import { stem, VerseFinder } from "./verseFinder"
-import { findVerseRequest } from "./verseRequest"
+import { findQuote, findVerseRequest } from "./verseRequest"
 import { findVersionRequest } from "./versionCommand"
 
 const words = (text: string) => text.split(" ")
@@ -50,7 +50,17 @@ describe("VerseFinder", () => {
 })
 
 describe("findVerseRequest", () => {
-    it.each(["find that verse for me where Peter walked on the water", "there's a scripture that talks about faith", "Find for me in Genesis 1 the gold", "where does the bible say money is evil", "get me that scripture about Joshua", "giving that verse unto him that is able to keep you from falling", "Please find for me the steps of a righteous man are something in the LORD", "the three boys in the fire. What scripture is that?"])("%s", (text) => {
+    it.each([
+        "find that verse for me where Peter walked on the water",
+        "there's a scripture that talks about faith",
+        "Find for me in Genesis 1 the gold",
+        "where does the bible say money is evil",
+        "get me that scripture about Joshua",
+        "you know that verse God who sits up on the circle of the earth",
+        "giving that verse unto him that is able to keep you from falling",
+        "Please find for me the steps of a righteous man are something in the LORD",
+        "the three boys in the fire. What scripture is that?"
+    ])("%s", (text) => {
         expect(findVerseRequest(words(text))).not.toBeNull()
     })
     it.each(["Please find a seat in the front", "Please find me a chair for the pastor", "I find that when you begin to mention their names", "you will find the place where you belong", "I want God to find me faithful", "find your neighbour and tell them God is good", "Give me the next verse", "Find verse twelve", "The Bible says God is good", "There's a place for you here"])("ignores: %s", (text) => {
@@ -99,5 +109,14 @@ describe("findBackToBook", () => {
 
     it.each(["back to Genesis chapter 2", "back to Isaiah fifty four", "back to the verse", "Genesis is the first book", "back to Exodus"])("ignores: %s", (text) => {
         expect(find(text)).toBeNull()
+    })
+})
+
+describe("findQuote", () => {
+    const words = (text: string) => text.split(" ")
+    it("needs enough words", () => {
+        expect(findQuote(words("that's why the Bible says a good name is better than riches and"))[1]).toBe("a good name is better than riches and")
+        expect(findQuote(words("the Bible says a good name is better"))).toEqual([])
+        expect(findQuote(words("he said a good name is better than riches and more"))).toEqual([])
     })
 })

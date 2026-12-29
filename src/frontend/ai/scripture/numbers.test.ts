@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest"
+import { normalizeMishearings } from "./mishearings"
 import { normalizeNumbers } from "./numbers"
 
 describe("normalizeNumbers - Multilingual", () => {
@@ -65,5 +66,18 @@ describe("normalizeNumbers - Multilingual", () => {
         expect(normalizeNumbers("to hundre og seksten")).toBe("216")
         expect(normalizeNumbers("vers 1 til 6")).toBe("vers 1-6")
         expect(normalizeNumbers("første")).toBe("1")
+    })
+})
+
+describe("normalizeMishearings", () => {
+    it("only changes for to four in a reference", () => {
+        expect(normalizeMishearings("John for verse two")).toBe("john four verse two")
+        expect(normalizeMishearings("find that verse for me")).toBe("find that verse for me")
+        expect(normalizeMishearings("this is a key of revelation for tonight")).toBe("this is a key of revelation for tonight")
+    })
+
+    it("hears six after a number", () => {
+        expect(normalizeMishearings("Philippians four sex")).toBe("philippians four six")
+        expect(normalizeMishearings("they were sick")).toBe("they were sick")
     })
 })

@@ -3,7 +3,7 @@ import type { BibleCacheData } from "./BibleCacheManager"
 import { normalizeMishearings } from "./mishearings"
 import { normalizeNumbers } from "./numbers"
 import { normalizeBookName, RANGE_PATTERN, VERSE_PATTERN } from "./referenceDictionary"
-import { normalizeReferences } from "./references"
+import { getMisheardReference, normalizeReferences } from "./references"
 
 // said all the time in a service, and they are in many verses
 const COMMON_PHRASES = /(?<!\bthat (?:cometh|comes|come) )(?:\b(?:in|by|because of) (?:the|his|your) |^(?:the |his |your )?)(?:(?:mighty|holy|precious|matchless|great) )*name of (?:(?:the|our) lord|jesus)(?:,? jesus)?(?: christ)?(?: of nazareth)?\b|\bin the name(?: of(?: the)?)?$|\btwenty twenty[ -](?:one|two|three|four|five|six|seven|eight|nine)\b|\b20[2-9]\d\b/gi
@@ -14,6 +14,8 @@ export class BibleSearchDetector {
 
     // "5 times" is not a chapter
     private static NOT_CHAPTER = /^\s*(?:times?|years?|months?|weeks?|days?|hours?|minutes?|people|persons?|men|women|children|kids|miles?|cedis?|dollars?|pounds?|percent|o'?clock|am|pm)\b/i
+
+    private static MISHEARD_CONFIDENCE = 70
 
     /** @param verseOnly ignore a chapter mentioned without a verse */
     public findReferenceMatch(cleanInput: string, verseOnly = false): MatchResult | null {
@@ -38,6 +40,10 @@ export class BibleSearchDetector {
 
             const refKey = `${matchedBookName.toLowerCase()} ${chapterNum}`
             const chapterData = this.cacheData.referenceIndex.get(refKey)
+            if (startVerseNum && startVerseNum > (chapterData?.verseCount || 0)) {
+                const content = getMisheardReference(matchedBookName, chapterNum, startVerseNum, this.cacheData)
+                if (content) return { type: "scripture", content, confidence: BibleSearchDetector.MISHEARD_CONFIDENCE }
+            }
             if (!chapterData) continue
 
             if (!startVerseNum) {
@@ -65,6 +71,17 @@ export class BibleSearchDetector {
             }
         }
 
+        return null
+    }
+
+    // "Psalm so except 37 verse 23"
+    private findInterruptedReference(cleanInput: string): MatchResult | null {
+        const matches = [...cleanInput.matchAll(new RegExp(`(?=(?<![\\p{L}\\d])((?:[1-3] )?\\p{L}+),?(?: (?!(?:${VERSE_PATTERN})\\b)\\p{L}+[,.]?){1,3} (\\d+)(?::|,? (?:${VERSE_PATTERN}) )(\\d+))`, "giu"))]
+        for (const [, book, chapter, verse] of matches.reverse()) {
+            const chapterData = this.cacheData.referenceIndex.get(`${normalizeBookName(book).toLowerCase()} ${chapter}`)
+            if (!chapterData || Number(verse) < 1 || Number(verse) > chapterData.verseCount) continue
+            return { type: "scripture", content: `${chapterData.bookName} ${chapterData.chapterNumber}:${Number(verse)}`, confidence: BibleSearchDetector.MISHEARD_CONFIDENCE }
+        }
         return null
     }
 
@@ -558,7 +575,7 @@ export class BibleSearchDetector {
         if (this.DEBUG_MODE) console.log("[DETECTION] Mishearings corrected:", mishearingsCorrected)
         if (this.DEBUG_MODE) console.log("[DETECTION] Mishearings normalized:", mishearingsNormalized)
 
-        let refMatch = this.findReferenceMatch(mishearingsNormalized, verseOnly) || this.findReferenceMatch(rawNormalized, verseOnly)
+        let refMatch = this.findReferenceMatch(mishearingsNormalized, verseOnly) || this.findReferenceMatch(rawNormalized, verseOnly) || this.findInterruptedReference(mishearingsNormalized)
         if (!refMatch?.explicit) {
             // "Romans chapter 8. I want us to look at verse 28"
             const verseMatch = this.findStandaloneVerseMatch(mishearingsNormalized, currentlyOutputted, verseOnly) || this.findStandaloneVerseMatch(rawNormalized, currentlyOutputted, verseOnly)
@@ -599,6 +616,9 @@ export class BibleSearchDetector {
 
         // explicit book/chapter/verse reference has priority
         if (refMatch && refMatch.confidence >= 75) return refMatch
+
+        // the reference does not exist, so the words are more likely to be right
+        if (refMatch?.confidence === BibleSearchDetector.MISHEARD_CONFIDENCE && (bestContentMatch?.confidence || 0) < 85) return refMatch
 
         return bestContentMatch || null
     }

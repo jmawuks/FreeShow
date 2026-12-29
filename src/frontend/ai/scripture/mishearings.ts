@@ -76,10 +76,16 @@ export const COMMON_MISHEARINGS: Record<string, string> = {
 }
 
 const KEYS = Object.keys(COMMON_MISHEARINGS).sort((a, b) => b.length - a.length)
-// "find that verse for me" is not verse four
-const NOT_FOUR = "for(?=\\s+(?:me|us|you|him|her|them|it|the|a|an|my|your|his|our|their|this|that|these|those|all|everyone|everybody|god|so|in)(?!\\p{L}))"
+const NUMBER = "(?:\\d+|one|two|three|four|five|six|seven|eight|nine|ten|eleven|twelve|[a-z]+teen|twenty|thirty|forty|fifty|sixty|seventy|eighty|ninety)"
+// "John for verse two" is a number, "find that verse for me" and "a key of revelation for tonight" is not
+const NOT_FOUR = `for(?!\\s*,?\\s*(?:chapter|verses?|and|to|through|${NUMBER})(?!\\p{L}))`
 const MISHEARING_REGEX = new RegExp(`(?<!\\p{L})(?!${NOT_FOUR})(${KEYS.join("|")})(?!\\p{L})`, "giu")
+// "Philippians four sex"
+const SIX_REGEX = new RegExp(`(?<!\\p{L})((?:chapter|verses?|${NUMBER})[\\s,]+)(?:sex|sicks|sick)(?!\\p{L})`, "giu")
 
 export function normalizeMishearings(text: string): string {
-    return text.toLowerCase().replace(MISHEARING_REGEX, (match) => COMMON_MISHEARINGS[match.toLowerCase()] || match)
+    return text
+        .toLowerCase()
+        .replace(SIX_REGEX, "$1six")
+        .replace(MISHEARING_REGEX, (match) => COMMON_MISHEARINGS[match.toLowerCase()] || match)
 }

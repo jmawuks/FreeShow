@@ -88,7 +88,7 @@ export function findVersionRequest(text: string, bibles: NamedBible[]): string |
             const pattern = new RegExp(`\\b${REQUEST}\\b(?:\\s(?!remember\\b|says?\\b|said\\b)[a-z0-9':-]+){0,5}?\\s(?:in|to|from|with|use|using|try)\\s(?:the\\s)?(${escapeRegExp(name)})${ending}`, "g")
 
             for (const match of spoken.matchAll(pattern)) {
-                const index = match.index + match[0].lastIndexOf(match[1])
+                const index = (match.index ?? 0) + match[0].lastIndexOf(match[1])
                 // the last request counts, and "NIV 1984" over "NIV"
                 if (found && (found.index > index || (found.index === index && found.length >= name.length))) continue
                 found = { id: bible.id, index, length: name.length }
@@ -105,8 +105,8 @@ export function findVersionRequest(text: string, bibles: NamedBible[]): string |
             const escaped = escapeRegExp(name)
             const pattern = new RegExp(`(?:\\b(?:give (?:me|us)|can (?:i|we) (?:have|get|see)|let's (?:have|see|try)|show (?:me|us)|try|switch to) (?:it in )?(?:the )?|(?:^|[.?!,]\\s*)(?:the )?(?=\\S[^.?!,]*\\bplease\\b))(${escaped})(?:\\s${VERSION_WORD})?(?:,?\\splease\\b|\\s?[.?!,]|\\s?$)`, "g")
             for (const match of spoken.matchAll(pattern)) {
-                if (found && (found.index > match.index || (found.index === match.index && found.length >= name.length))) continue
-                found = { id: bible.id, index: match.index, length: name.length }
+                if (found && (found.index > (match.index ?? 0) || (found.index === (match.index ?? 0) && found.length >= name.length))) continue
+                found = { id: bible.id, index: match.index ?? 0, length: name.length }
             }
         }
     }
@@ -121,7 +121,7 @@ export function findVersionRequest(text: string, bibles: NamedBible[]): string |
             const patterns = [`\\b(?:give|read|show|see|get)(?: me| us)? (?:this|that|it)(?: verse| scripture)?(?: to| for)?(?: me| us)? (?:in|from) the (${escaped})(?![a-z0-9])`, `\\b(?:back to|come to|over to) (?:the )?(${escaped})(?![a-z0-9])`, `\\b(${escaped}) ${VERSION_WORD}\\b(?! (?:says?|said|is|was|has|puts?|calls?|and|because|that|which|of (?!the same)))`, ...(isAmbiguous ? [] : [`\\b(?:all right|alright|okay|ok) (?:the )?(${escaped})(?![a-z0-9])(?! (?:says?|said|is|was))`])]
             for (const pattern of patterns) {
                 for (const match of spoken.matchAll(new RegExp(pattern, "g"))) {
-                    const index = match.index + match[0].lastIndexOf(match[1])
+                    const index = (match.index ?? 0) + match[0].lastIndexOf(match[1])
                     if (found && (found.index > index || (found.index === index && found.length >= name.length))) continue
                     found = { id: bible.id, index, length: name.length }
                 }

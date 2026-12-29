@@ -15,16 +15,23 @@ import { BibleCacheManager } from "../scripture/BibleCacheManager"
 import { detectBibleVersion } from "../scripture/BibleVersionDetector"
 import { findBackToBook, findMoveCommand } from "../scripture/moveCommand"
 import { normalizeNumbers } from "../scripture/numbers"
+import { getReading, isAlmostRead, toReadingWords } from "../scripture/reading"
 import { isReferenceWithin } from "../scripture/references"
 import type { FoundVerse } from "../scripture/verseFinder"
 import { getFinderBibleIds, getVerseFinder } from "../scripture/verseFinderIndex"
-import { findVerseRequest } from "../scripture/verseRequest"
+import { findQuote, findVerseRequest } from "../scripture/verseRequest"
 import { findVersionRequest } from "../scripture/versionCommand"
 
 // the last entry in the scripture history
 type LiveScripture = { tabId: string; book: number | string; chapter: number | string; verse: (number | string)[]; reference: string }
 
 type SpokenChunk = { chunkWithOverlap: string; newWordsCount: number; confidence?: number; words?: string[]; position?: number }
+
+const cleanVerseText = (text: string) =>
+    text
+        .replace(/<[^>]*>|\[[HG]\d+\]|\{[^}]*\}/g, "")
+        .replace(/\s+/g, " ")
+        .trim()
 
 export class AiManager {
     private static lastMatch: number = 0
@@ -44,6 +51,9 @@ export class AiManager {
         this.detectBackToBook(chunk)
         this.updateFinder(chunk)
         if (await this.detectMove(chunk)) return
+        if (isCancelled()) return
+        this.detectQuote(chunk)
+        await this.followReading(chunk)
         if (isCancelled()) return
 
         this.spokenVerse = Number(normalizeNumbers(chunk.chunkWithOverlap, []).match(/\bverse (\d+)/i)?.[1]) || 0
@@ -225,7 +235,13 @@ export class AiManager {
         if (match.type === "empty" || !match.content) return
         if (match.type === "scripture" && this.getLiveReference() === match.content) return
         if (match.type === "scripture" && this.isRepeated(match)) return
-        if (this.isWeakGuess(match) || this.isIgnored(match)) return
+        if (this.isChapterMention(match)) {
+            // "I am in Psalm 46" when that is on screen
+            if (this.getLiveReference().split(":")[0] === match.content.split(":")[0]) return
+            this.returnedTo = match.content
+            this.mentionedPosition = this.position
+        }
+        if (this.isWeakGuess(match) || this.isIgnored(match) || this.isReadingOther(match)) return
 
         if (match.type !== "scripture" && match.type !== "scripture_version") return // WIP only scripture is implemented
 
@@ -256,6 +272,13 @@ export class AiManager {
 
         const suggestion = { ...suggestionDraft, action: "present", trigger }
         this.addSuggestion(suggestion)
+    }
+
+    // "Psalm 46 has a secret, look at verse 2" is about that chapter and not the one on screen
+    private static MENTIONED_WORDS = 80
+    private static mentionedPosition = 0
+    private static isChapterMention(match: MatchResult): boolean {
+        return match.type === "scripture" && !match.explicit && !match.scriptureMatchType && match.confidence === 75 && match.content.endsWith(":1")
     }
 
     // a few words that are similar, only useful if it is close to the verse on screen or the verse number was said
@@ -346,6 +369,10 @@ export class AiManager {
 
     /** what "verse 5" is about */
     private static getContext(): string {
+        if (this.mentionedPosition && this.position - this.mentionedPosition > this.MENTIONED_WORDS) {
+            this.returnedTo = ""
+            this.mentionedPosition = 0
+        }
         return get(aiFinder)?.results[0]?.reference || this.returnedTo || this.getLiveReference()
     }
 
@@ -375,6 +402,7 @@ export class AiManager {
         this.pending = { content, time: Date.now() }
         this.presented.set(content, this.position)
         this.returnedTo = ""
+        this.mentionedPosition = 0
 
         setTimeout(() => {
             // reset output updates when not "manually" played
@@ -433,11 +461,13 @@ export class AiManager {
         // what is said first is most important, it might be about something else after
         const all = finder.search(request.description, 5)
         const first = request.focus === request.description ? all : finder.search(request.focus, 5)
-        let results = this.mergeResults(first, all).slice(0, 3)
+        let results: FoundVerse[] = this.mergeResults(first, all).slice(0, 3)
         // it might have been quoted before asking for it
         const before = request.before ? finder.search(request.before) : []
         if (before[0]?.coverage >= this.MIN_BEFORE_COVERAGE && before[0].coverage > (results[0]?.coverage || 0) + 0.1) results = before
         if (!results.length || results[0].coverage < this.MIN_COVERAGE) return
+        // "that verse, this guy this guy"
+        if (results[0].coverage < this.CLEAR_COVERAGE && new Set(request.description.toLowerCase().split(" ")).size < this.FEW_WORDS) return
         const isUnsure = request.isUnsure && !finder.getHints(request.description).books.size
         if (isUnsure && results[0].coverage < this.CLEAR_COVERAGE) return
 
@@ -536,10 +566,7 @@ export class AiManager {
             const text = bookData?.chapters.find((a) => Number(a.number) === Number(chapter))?.verses.find((a) => Number(a.number) === Number(verse))?.text || ""
             return {
                 reference: bookData ? reference.replace(book, bookData.name) : reference,
-                text: text
-                    .replace(/<[^>]*>|\[[HG]\d+\]|\{[^}]*\}/g, "")
-                    .replace(/\s+/g, " ")
-                    .trim()
+                text: cleanVerseText(text)
             }
         })
         aiFinder.set({ ...state, results })
@@ -621,14 +648,30 @@ export class AiManager {
         this.returnedPosition = this.position
         if (!reference || reference === this.getLiveReference()) return
         this.returnedTo = reference
+        this.mentionedPosition = 0
         this.presented.delete(reference)
         this.newMatch({ type: "scripture", content: reference, confidence: 90 })
     }
 
+    private static QUOTE_COVERAGE = 0.8
+    private static QUOTE_LEAD = 0.14
+    /** "the Bible says...", only if one verse clearly is the best */
+    private static detectQuote(chunk: SpokenChunk) {
+        if (get(aiFinder)) return
+        for (const quote of findQuote(chunk.words || [])) {
+            const [best, second] = getVerseFinder()?.search(quote, 2) || []
+            if (!best || best.coverage < this.QUOTE_COVERAGE || best.coverage - (second?.coverage || 0) < this.QUOTE_LEAD) continue
+            this.newMatch({ type: "scripture", content: this.toReference(best), confidence: 85, scriptureMatchType: "content" })
+            return
+        }
+    }
+
+    private static SOFT_COMMAND_WORDS = 120
     private static async detectMove(chunk: SpokenChunk) {
         const command = this.getCommand(chunk)
         const live = this.returnedTo || this.getLiveReference()
         if (!command || command.type === "clear" || !live) return false
+        if (command.isSoft && this.position - Math.max(this.readingPosition, this.presented.get(live) ?? -100) > this.SOFT_COMMAND_WORDS) return false
 
         const bibleCache = await BibleCacheManager.getCache(this.getActiveBibleId())
         const reference = bibleCache?.move(live, command)
@@ -642,6 +685,89 @@ export class AiManager {
         this.newMatch({ type: "scripture", content: reference, confidence: 97, explicit: true })
         this.lastMatch = Date.now()
         return true
+    }
+
+    // READ ALONG
+
+    private static READING_WORDS = 15
+    private static WORDS_BEFORE_SHOWN = 8
+    private static finishedAt = -1
+    private static readingPosition = -100
+    private static readVerses = { last: "", count: 0 }
+    private static nextVerse = { from: "", reference: "", words: [] as string[] }
+    private static verseWords = { key: "", words: [] as string[] }
+
+    /** has the next verse ready when the one on screen is almost read */
+    private static async followReading(chunk: SpokenChunk) {
+        const live = this.getLiveReference()
+        if (!live || get(aiFinder) || get(outLocked)) return
+
+        const tabId = this.getLiveScripture()?.tabId || ""
+        const key = tabId + live
+        if (this.verseWords.key !== key) {
+            const words = await this.getVerseWords(live, tabId)
+            this.verseWords = { key, words }
+        }
+
+        // two verses in a row can end with the same words
+        const presentedAt = this.presented.get(live)
+        const sinceShown = presentedAt === undefined ? 120 : Math.max(1, this.position - presentedAt + (this.finishedAt === presentedAt ? 0 : this.WORDS_BEFORE_SHOWN))
+        const heard = (chunk.words || []).slice(-sinceShown).flatMap(toReadingWords)
+        const count = this.verseWords.words.length
+        const { words: wordsRead, score } = getReading(heard, this.verseWords.words)
+        if (wordsRead) {
+            this.readingPosition = this.position
+            if (this.readVerses.last !== live) this.readVerses = { last: live, count: this.isNextVerse(live) ? this.readVerses.count + 1 : 1 }
+        }
+
+        const isDone = isAlmostRead(wordsRead, count)
+        if (isDone && this.nextVerse.from !== live) {
+            const bibleCache = await BibleCacheManager.getCache(tabId)
+            const reference = bibleCache?.move(live, { type: "verse", amount: 1, count: 1 }) || ""
+            // only within the chapter
+            const isSameChapter = reference.split(":")[0] === live.split(":")[0]
+            this.nextVerse = { from: live, reference: isSameChapter ? reference : "", words: isSameChapter ? await this.getVerseWords(reference, tabId) : [] }
+            if (this.nextVerse.reference && this.getLiveReference() === live) this.suggestNext(this.nextVerse.reference)
+        }
+        if (get(ai).scripture?.reading !== "auto" || this.nextVerse.from !== live || !this.nextVerse.reference || this.getLiveReference() !== live) return
+
+        // has continued to the next verse, or is reading many verses in a row
+        const hasContinued = getReading(heard, this.nextVerse.words).score > score && this.position - this.readingPosition < this.READING_WORDS
+        const heardSinceShown = this.position - (presentedAt ?? -120)
+        const hasFinished = !hasContinued && heardSinceShown >= count * 0.6 && wordsRead > 0 && count - wordsRead <= 1 && this.readVerses.count > 1
+        if (hasFinished) this.finishedAt = this.position
+        if (hasContinued || hasFinished) this.presentNext(this.nextVerse.reference)
+    }
+
+    private static isNextVerse(reference: string) {
+        return this.nextVerse.reference === reference && this.nextVerse.from === this.readVerses.last
+    }
+
+    private static suggestNext(reference: string) {
+        this.addSuggestion({ id: uid(5), timestamp: Date.now(), action: "next", content: reference, confidence: 0, trigger: () => this.triggerMatchAction({ type: "scripture", content: reference, confidence: 100 }) })
+    }
+
+    private static presentNext(reference: string) {
+        if (this.isRepeated({ type: "scripture", content: reference, confidence: 100 })) return
+        this.addSuggestion({ id: uid(5), timestamp: Date.now(), action: "presented", content: reference, confidence: 0 })
+        this.triggerMatchAction({ type: "scripture", content: reference, confidence: 100 })
+    }
+
+    /** many verses are similar to the one being read */
+    private static isReadingOther(match: MatchResult) {
+        if (match.scriptureMatchType !== "content" || this.position - this.readingPosition > this.READING_WORDS) return false
+        // the next verse is already suggested
+        return match.content === this.nextVerse.reference || match.content.split(":")[0] !== this.getLiveReference().split(":")[0]
+    }
+
+    private static async getVerseWords(reference: string, tabId: string): Promise<string[]> {
+        const id = get(scriptures)[tabId]?.collection?.versions?.[0] || tabId
+        if (!get(scriptures)[id] || get(scriptures)[id].api) return []
+        const bible = (await loadJsonBible(id))?.data
+        const [, book = "", chapter, start, end] = reference.match(/^(.+) (\d+):(\d+)(?:-(\d+))?/) || []
+        const verses = bible?.books.find((a) => a.name === book)?.chapters.find((a) => Number(a.number) === Number(chapter))?.verses || []
+        const text = verses.filter((a) => Number(a.number) >= Number(start) && Number(a.number) <= Number(end || start)).map((a) => cleanVerseText(a.text))
+        return toReadingWords(text.join(" "))
     }
 
     // OPERATOR

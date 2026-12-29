@@ -25,6 +25,8 @@ const PATTERNS: { regex: string; after?: "book" | "before" | "unsure" }[] = [
     { regex: `${FIND}(?: it| something)?(?: for)?(?: me| us)?(?= (?:in|from) )`, after: "book" },
     // "find for me the steps of a righteous man", but not "find me a chair"
     { regex: `(?:please |can you |now |and )?${FIND}(?: it)?(?: for)? (?:me|us)(?! (?:a|an|some|somebody|someone|something|anybody|anyone|my|your|his|her|in|from|faithful|worthy)\\b)(?= )`, after: "unsure" },
+    // "you know that verse, God who sits upon the circle of the earth", "have you seen that verse before?"
+    { regex: `(?:you know|you remember|remember|you seen|you read|you've seen|you've read) (?:that|the|this) ${VERSE}(?! \\d)`, after: "unsure" },
     { regex: `(?:there is|there's|theres|there was) (?:a|another|this|that|one) (?:${VERSE}|${PLACE})(?= (?:that|where|about|in|which|it|when|of|talking|says))` },
     { regex: `where(?: in)?(?: does| did)? (?:the )?(?:bible|scriptures?)(?: ${SAYS})?` },
     { regex: `where (?:is|was) (?:it|that)(?: ${VERSE})?(?= (?:that|where|the|in|jesus|god|he|she|they|it))` },
@@ -68,8 +70,8 @@ export function findVerseRequest(words: string[], fromIndex = 0): VerseRequest |
     const found: { start: number; end: number; after?: keyof typeof RANK }[] = []
     for (const { regex, after } of COMPILED) {
         for (const match of text.matchAll(regex)) {
-            const start = wordAt(match.index)
-            if (start >= fromIndex) found.push({ start, end: wordAt(match.index + match[0].length - 1) + 1, after })
+            const start = wordAt(match.index ?? 0)
+            if (start >= fromIndex) found.push({ start, end: wordAt((match.index ?? 0) + match[0].length - 1) + 1, after })
         }
     }
     if (!found.length) return null
@@ -109,4 +111,16 @@ export function findVerseRequest(words: string[], fromIndex = 0): VerseRequest |
     if (!focusLength || focusLength > MAX_FOCUS_WORDS) focusLength = MAX_FOCUS_WORDS
 
     return { start: request.start, description: after.join(" "), focus: after.slice(0, focusLength).join(" "), ...(before ? { before } : {}), ...(request.after === "book" ? { needsBook: true } : {}), ...(request.after === "unsure" ? { isUnsure: true } : {}) }
+}
+
+const MIN_QUOTE_WORDS = 8
+const MAX_QUOTE_WORDS = 10
+/** "the Bible says a good name is better than riches", the words after it, longest first */
+export function findQuote(words: string[]): string[] {
+    for (let i = words.length - MIN_QUOTE_WORDS; i >= Math.max(1, words.length - MAX_QUOTE_WORDS - 4); i--) {
+        if (!/^(?:says?|said)$/.test(clean(words[i - 1])) || !/^(?:bible|scriptures?)$/.test(clean(words[i - 2] || ""))) continue
+        // the end might be about something else
+        return [MAX_QUOTE_WORDS, MIN_QUOTE_WORDS].map((count) => words.slice(i, i + count).join(" "))
+    }
+    return []
 }

@@ -5,6 +5,7 @@ export interface MoveCommand {
     amount: number // negative is backwards
     count: number // number of verses to show
     end: number // index of the word after
+    isSoft?: boolean // "read on", might be about something else
 }
 
 const NUMBERS: { [word: string]: number } = { a: 1, one: 1, two: 2, three: 3, four: 4, five: 5, six: 6 }
@@ -17,7 +18,7 @@ const PATTERNS: { regex: RegExp; get: (match: RegExpMatchArray) => Omit<MoveComm
     { regex: new RegExp(`^${LEAD}next ${COUNT} verses\\b`), get: (a) => ({ type: "verse", amount: 1, count: toNumber(a[1]) }) },
     { regex: new RegExp(`^${LEAD}(?:next|following) verse\\b`), get: () => ({ type: "verse", amount: 1, count: 1 }) },
     { regex: new RegExp(`^${LEAD}(?:next|following) chapter\\b(?! (?:of|in) (?:your|my|our|his|her|their|the|this|life))`), get: () => ({ type: "chapter", amount: 1, count: 1 }) },
-    { regex: new RegExp(`^(?:okay |so |now |and |please |let's |let us )*(?:read on|continue reading|keep reading|carry on reading)\\b`), get: () => ({ type: "verse", amount: 1, count: 1 }) },
+    { regex: new RegExp(`^(?:okay |so |now |and |please |let's |let us )*(?:read on|continue reading|keep reading|carry on reading)\\b`), get: () => ({ type: "verse", amount: 1, count: 1, isSoft: true }) },
     { regex: new RegExp(`^${LEAD}(?:${GO} )?(?:back )?(?:to )?(?:the )?previous verse\\b`), get: () => ({ type: "verse", amount: -1, count: 1 }) },
     { regex: new RegExp(`^${LEAD}(?:${GO} )?(?:back )?(?:to )?the verse before\\b(?! that he| you)`), get: () => ({ type: "verse", amount: -1, count: 1 }) },
     { regex: new RegExp(`^(?:okay |so |now |and |please |let's |let us )*(?:${GO} )?back ${COUNT} verses?\\b`), get: (a) => ({ type: "verse", amount: -toNumber(a[1]), count: 1 }) },

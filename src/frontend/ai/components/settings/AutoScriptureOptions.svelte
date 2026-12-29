@@ -27,11 +27,17 @@
         { value: "ask", label: translateText("ai.described_ask") },
         { value: "auto", label: translateText("ai.described_auto") }
     ]
+
+    const readingOptions = [
+        { value: "ask", label: translateText("ai.reading_ask") },
+        { value: "auto", label: translateText("ai.reading_auto") }
+    ]
 </script>
 
 <Title label="tabs.scripture" icon="scripture" />
 
 <MaterialDropdown label="ai.auto_present" options={confidenceOptions} value={settings.confidence || "ask"} on:change={(e) => updateValue("confidence", e.detail)} />
 <MaterialDropdown label="ai.described" options={describedOptions} value={settings.described || "ask"} on:change={(e) => updateValue("described", e.detail)} />
+<MaterialDropdown label="ai.reading" options={readingOptions} value={settings.reading || "ask"} on:change={(e) => updateValue("reading", e.detail)} />
 
 <Tip type="info" value="ai.shortcuts" top={10} />

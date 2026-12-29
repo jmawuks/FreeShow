@@ -91,7 +91,8 @@ function buildCandidates(scripture: any): Candidate[] {
         if (clean.length < 2 || addedAliases.has(key)) return
 
         addedAliases.add(key)
-        const isWord = ORDINARY_WORDS.includes(key)
+        // two letters are easily heard in something else
+        const isWord = clean.length < 3 || ORDINARY_WORDS.includes(key)
         const pattern = clean
             .split(/\s+/)
             .map((w) => w.replace(/[.*+?^${}()|[\]\\]/g, "\\$&"))
@@ -107,7 +108,9 @@ function buildCandidates(scripture: any): Candidate[] {
         })
     }
 
-    const rawNames = [scripture.name, scripture.customName, scripture.id].filter(Boolean) as string[]
+    // a generated ID can contain words: "91bad4f7d01"
+    const id = /\d/.test(scripture.id) ? "" : scripture.id
+    const rawNames = [scripture.name, scripture.customName, id].filter(Boolean) as string[]
 
     for (const raw of rawNames) {
         addAlias(raw)

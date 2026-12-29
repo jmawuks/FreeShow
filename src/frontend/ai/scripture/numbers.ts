@@ -56,6 +56,9 @@ function compoundValue(_: string, tens: string, units: string) {
 
 export function normalizeNumbers(text: string, bookNames?: string[]): string {
     let normalized = text.toLowerCase().replace(ENGLISH_RANGE_REGEX, "$1 through ")
+    // "let's go on to verse 4", but "Psalm to verse 4" is probably chapter 2
+    const beforeChapter = new Set(["chapter", ...(bookNames || []).map((a) => a.toLowerCase().split(/\s+/).at(-1)), "psalms"])
+    normalized = normalized.replace(/(^|[\p{L}\d]+\s+)to(?=\s+(?:verses?|chapter)\b)/gu, (match, previous) => (beforeChapter.has(previous.trim()) ? match : `${previous}onto`))
     const bookFirstWords = bookNames?.length ? new Set(bookNames.map((b) => b.toLowerCase().split(/\s+/)[0])) : null
 
     // 1. Normalize "hundred" numbers (e.g., "deux cent seize" -> "216", "one hundred and nineteen" -> "119")
