@@ -3,13 +3,14 @@
     import { Main } from "../../../../types/IPC/Main"
     import { sendMain } from "../../../IPC/main"
     import { alertUpdates, special, version } from "../../../stores"
-    import { getUpdateData } from "../../../utils/checkForUpdates"
+    import { getOfficialUpdateData, getReleasePage, getUpdateData } from "../../../utils/checkForUpdates"
     import Loader from "../Loader.svelte"
     import T from "../../helpers/T.svelte"
     import MaterialButton from "../../inputs/MaterialButton.svelte"
     import MaterialToggleSwitch from "../../inputs/MaterialToggleSwitch.svelte"
     import InputRow from "../../input/InputRow.svelte"
     import { registerPopupSubmit } from "../../../utils/popup"
+    import { OFFICIAL_VERSION } from "../../../utils/versions"
 
     registerPopupSubmit(downloadLatest)
 
@@ -18,6 +19,7 @@
     let latestVersion = ""
     let changelog = ""
     let hasUpdate = false
+    let officialVersion = "" // set if newer than the one this fork is based on
 
     function updateSpecial(value: any, key: string) {
         special.update((a) => {
@@ -34,15 +36,15 @@
         latestVersion = ""
         changelog = ""
         hasUpdate = false
+        officialVersion = ""
 
         try {
-            const currentVersion = $version
-            const includeBeta = currentVersion.includes("-beta") || $special.betaVersionAlert
-            const updateData = await getUpdateData(currentVersion, includeBeta)
+            const [updateData, officialData] = await Promise.all([getUpdateData($version), getOfficialUpdateData()])
 
             latestVersion = updateData.latestVersion
             changelog = (updateData.changelog || "").replaceAll("\r\n", "<br>").replaceAll("-", "•")
             hasUpdate = updateData.hasUpdate
+            if (officialData.hasUpdate) officialVersion = officialData.latestVersion
         } catch (error) {
             console.warn(error)
             hasError = true
@@ -54,28 +56,24 @@
     function downloadLatest() {
         if (!hasUpdate || !latestVersion) return
 
-        const isBeta = latestVersion.includes("-beta")
-        sendMain(Main.URL, isBeta ? "https://github.com/ChurchApps/FreeShow/releases" : "https://freeshow.app/?download")
+        sendMain(Main.URL, getReleasePage(latestVersion, false))
     }
 
     onMount(checkUpdates)
-
-    $: isBeta = $version.includes("-beta")
-    $: versionsMatch = !!latestVersion && $version === latestVersion
 </script>
 
 <div class="settings">
     <InputRow arrow={$alertUpdates}>
         <MaterialToggleSwitch style="flex: 1;" label="settings.alert_updates" checked={$alertUpdates} defaultValue={true} on:change={(e) => alertUpdates.set(e.detail)} />
         <div slot="menu">
-            <MaterialToggleSwitch label="settings.alert_updates_beta" disabled={isBeta} checked={isBeta ? $alertUpdates : $special.betaVersionAlert} defaultValue={false} on:change={(e) => updateSpecial(e.detail, "betaVersionAlert")} />
+            <MaterialToggleSwitch label="settings.alert_updates_beta" checked={$special.betaVersionAlert} defaultValue={false} on:change={(e) => updateSpecial(e.detail, "betaVersionAlert")} />
         </div>
     </InputRow>
 
     <MaterialToggleSwitch label="settings.auto_updates" checked={$special.autoUpdates} on:change={(e) => updateSpecial(e.detail, "autoUpdates")} />
 </div>
 
-{#if !loading && !versionsMatch && latestVersion}
+{#if hasUpdate}
     <div class="versions">
         <span class="value">v{$version}</span>
         <span class="label" style="color: var(--secondary);font-weight: bold;">→</span>
@@ -90,7 +88,20 @@
 {:else if !loading && !hasError}
     <div class="versions">
         <span class="label" style="color: var(--secondary);font-weight: bold;">✓</span>
-        <span class="value">v{latestVersion}</span>
+        <span class="value">v{$version}</span>
+    </div>
+{/if}
+
+{#if !loading && !hasError}
+    <div class="official">
+        {#if officialVersion}
+            <p><T id="about.official_update_tip" replace={[officialVersion, OFFICIAL_VERSION]} /></p>
+            <MaterialButton variant="outlined" icon="launch" on:click={() => sendMain(Main.URL, getReleasePage(officialVersion, true))}>
+                <T id="about.official_update_view" replace={[officialVersion]} />
+            </MaterialButton>
+        {:else}
+            <p style="text-align: center;"><T id="about.official_based" replace={[OFFICIAL_VERSION]} /></p>
+        {/if}
     </div>
 {/if}
 
@@ -122,6 +133,19 @@
         justify-content: center;
         gap: 5px;
         margin-top: 5px;
+    }
+
+    .official {
+        display: flex;
+        flex-direction: column;
+        gap: 10px;
+        max-width: 650px;
+        margin-top: 15px;
+        font-size: 0.9em;
+    }
+
+    .official p {
+        white-space: normal;
     }
 
     .value {

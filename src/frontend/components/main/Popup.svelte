@@ -58,6 +58,8 @@
                                 <h2 style="font-size: 1.3em;margin-top: -2px;">
                                     {#if $popupData?.popupTitle}
                                         {translateText($popupData.popupTitle)}
+                                    {:else if popupId === "new_update" && $popupData.official}
+                                        <T id="about.official_update" />
                                     {:else if popupId === "new_update"}
                                         <T id="about.new_update" />: <span style="color: var(--secondary);">v{$popupData.latestVersion}</span>
                                     {:else if popupId === "pco_picker"}
