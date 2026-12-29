@@ -20,7 +20,7 @@ import type { Action, CustomFont, Emitter, ID, Overlays, Scene, ShowGroups, Show
 import type { ServerData } from "../types/Socket"
 import type { ActiveStage, StageLayouts } from "../types/Stage"
 import type { BibleCategories, Categories, DrawerTabs, EditMode, PlayerVideos, SettingsTabs, TopViews } from "../types/Tabs"
-import type { AiSuggestion } from "./../types/ai/Ai"
+import type { AiSuggestion, FinderState } from "./../types/ai/Ai"
 import type { AiSettings } from "./../types/ai/AiSettings"
 import type { Outputs, RtmpStatus, StreamStats, SyncedOutputs } from "./../types/Output"
 import type { DrawerTabIds } from "./../types/Tabs"
@@ -224,6 +224,7 @@ export const slideDeleteHighlight: Writable<SlideHighlight> = writable(null)
 export const aiSttStatus: Writable<{ state: "inactive" | "listening" | "stopped" | "error"; message?: string }> = writable({ state: "inactive" })
 export const aiLlmStatus: Writable<AiFeatureStatus> = writable({ state: "stopped" })
 export const aiSuggestions: Writable<AiSuggestion[]> = writable([])
+export const aiFinder: Writable<FinderState | null> = writable(null)
 export const aiSmartAction: Writable<AiSuggestion | null> = writable(null)
 export const sttTranscript: Writable<{ finalized: string; unprocessed: string }> = writable({ finalized: "", unprocessed: "" })
 export const sttTempDisabled: Writable<boolean> = writable(false)

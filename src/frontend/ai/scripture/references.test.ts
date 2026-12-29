@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest"
 import type { BibleCacheData } from "./BibleCacheManager"
 import { normalizeNumbers } from "./numbers"
-import { normalizeReferences } from "./references"
+import { getMisheardReference, normalizeReferences } from "./references"
 
 const mockCacheData: BibleCacheData = {
     versePool: [],
@@ -96,5 +96,37 @@ describe("normalizeReferences - Multilingual", () => {
 
         // "Første Johannes 1:4"
         expect(normalizeReferences("Første Johannes 1:4", mockCacheData)).toBe("1 Johannes 1:4")
+    })
+})
+
+describe("spoken hundreds and misheard numbers", () => {
+    const chapters: [string, number, number][] = [
+        ["Psalm", 1, 6],
+        ["Psalm", 2, 12],
+        ["Psalm", 103, 22],
+        ["Psalm", 108, 13],
+        ["Psalm", 118, 29],
+        ["Psalm", 119, 176],
+        ["Isaiah", 16, 14],
+        ["Isaiah", 60, 22]
+    ]
+    const cache: BibleCacheData = { ...mockCacheData, bookNames: ["Psalm", "Isaiah"], referenceIndex: new Map(chapters.map(([bookName, chapterNumber, verseCount]) => [`${bookName.toLowerCase()} ${chapterNumber}`, { bookName, chapterNumber, startVerseId: 0, verseCount }])) }
+    const normalize = (text: string) => normalizeReferences(normalizeNumbers(text, cache.bookNames), cache)
+
+    it("joins hundreds", () => {
+        expect(normalize("Psalm one eighteen verse twenty six")).toContain("psalm 118:26")
+        expect(normalize("Psalm one eight verse twenty six")).toContain("psalm 118:26")
+        expect(normalize("Psalm one hundred and three verse two")).toContain("psalm 103:2")
+        expect(normalize("Psalm one oh three")).toContain("psalm 103")
+        expect(normalize("Psalm one nineteen verse one oh five")).toContain("psalm 119:105")
+        expect(normalize("Psalm one nineteen one oh five")).toContain("psalm 119:105")
+        expect(normalize("Psalm one nineteen one eleven")).toContain("psalm 119:111")
+        expect(normalize("Psalm one three")).toContain("psalm 1:3")
+    })
+
+    it("finds similar numbers", () => {
+        expect(getMisheardReference("Isaiah", 16, 19, cache)).toBe("Isaiah 60:19")
+        expect(getMisheardReference("Isaiah", 60, 40, cache)).toBe("Isaiah 60:14")
+        expect(getMisheardReference("Psalm", 8, 26, cache)).toBe(null)
     })
 })

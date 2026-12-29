@@ -11,7 +11,13 @@ interface Candidate {
     alias: string
     normalized: string
     isShort: boolean
+    isWord: boolean
+    regex: RegExp
 }
+
+// names that are also said without meaning a Bible: "it is easy", "net worth"
+const ORDINARY_WORDS = ["easy", "message", "net", "web", "voice", "living", "amp", "word", "new", "good news", "bible", "literal", "clear", "basic", "simple", "standard"]
+const BIBLE_WORDS = "(?:version|bible|translation)"
 
 export async function detectBibleVersion(textChunk: string, isCancelled?: () => boolean): Promise<MatchResult | null> {
     if (!textChunk || isCancelled?.()) return null
@@ -20,10 +26,9 @@ export async function detectBibleVersion(textChunk: string, isCancelled?: () => 
     if (!scripturesList.length) return null
 
     // 1. Build and sort candidate match list
-    const candidates = scripturesList.flatMap(buildCandidates).sort((a, b) => b.alias.length - a.alias.length)
+    const candidates = getCandidates(scripturesList)
 
-    // Pre-calculate chunk metrics for normalized search
-    const normalizedChunk = normalizeAlphaNum(textChunk)
+    const chunkWords = textChunk.split(/\s+/).map(normalizeAlphaNum).filter(Boolean)
     const activeSubTab = get(drawerTabsData)?.scripture?.activeSubTab
     const activeBibleId = (activeSubTab && get(scriptures)[activeSubTab]?.collection?.versions?.[0]) || activeSubTab
 
@@ -32,9 +37,7 @@ export async function detectBibleVersion(textChunk: string, isCancelled?: () => 
         if (isCancelled?.()) return null
 
         // Check exact regex first, then fall back to fuzzy matching
-        const aliasWords = candidate.alias.split(/\s+/).filter(Boolean)
-        const pattern = aliasWords.map((w) => w.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")).join("\\s*")
-        const isMatch = new RegExp(`\\b${pattern}\\b`, "i").test(textChunk) || isFuzzyMatch(normalizedChunk, candidate.normalized)
+        const isMatch = candidate.regex.test(textChunk) || (!candidate.isWord && isFuzzyMatch(chunkWords, candidate.normalized))
 
         if (isMatch) {
             if (candidate.id === activeBibleId) return null
@@ -66,6 +69,17 @@ const splitCompound = (str: string): string =>
         .replace(/\s+/g, " ")
         .trim()
 
+let cachedFor = ""
+let cachedCandidates: Candidate[] = []
+function getCandidates(scripturesList: any[]): Candidate[] {
+    const key = scripturesList.map((a) => `${a.id}${a.name}${a.customName || ""}`).join()
+    if (key !== cachedFor) {
+        cachedFor = key
+        cachedCandidates = scripturesList.flatMap(buildCandidates).sort((a, b) => b.alias.length - a.alias.length)
+    }
+    return cachedCandidates
+}
+
 function buildCandidates(scripture: any): Candidate[] {
     const candidates: Candidate[] = []
     const addedAliases = new Set<string>()
@@ -77,16 +91,26 @@ function buildCandidates(scripture: any): Candidate[] {
         if (clean.length < 2 || addedAliases.has(key)) return
 
         addedAliases.add(key)
+        // two letters are easily heard in something else
+        const isWord = clean.length < 3 || ORDINARY_WORDS.includes(key)
+        const pattern = clean
+            .split(/\s+/)
+            .map((w) => w.replace(/[.*+?^${}()|[\]\\]/g, "\\$&"))
+            .join("\\s*")
         candidates.push({
             id: scripture.id,
             name: scripture.customName || scripture.name,
             alias: clean,
             normalized: normalizeAlphaNum(clean),
-            isShort
+            isShort,
+            isWord,
+            regex: new RegExp(`\\b${pattern}${isWord ? `\\s+${BIBLE_WORDS}` : ""}\\b`, "i")
         })
     }
 
-    const rawNames = [scripture.name, scripture.customName, scripture.id].filter(Boolean) as string[]
+    // a generated ID can contain words: "91bad4f7d01"
+    const id = /\d/.test(scripture.id) ? "" : scripture.id
+    const rawNames = [scripture.name, scripture.customName, id].filter(Boolean) as string[]
 
     for (const raw of rawNames) {
         addAlias(raw)
@@ -110,16 +134,18 @@ function buildCandidates(scripture: any): Candidate[] {
     return candidates
 }
 
-function isFuzzyMatch(text: string, candidate: string, threshold = 0.82): boolean {
+function isFuzzyMatch(words: string[], candidate: string, threshold = 0.82): boolean {
     if (candidate.length < 4) return false
 
-    // Exact match check first
-    if (text.includes(candidate)) return true
-
-    // Compare similarity across candidate-sized chunks
-    for (let i = 0; i <= text.length - candidate.length; i++) {
-        const slice = text.slice(i, i + candidate.length)
-        if (similarity(slice, candidate) >= threshold) return true
+    // only whole words, "see as your" is not "EASY"
+    const maxDifference = Math.ceil(candidate.length * (1 - threshold))
+    for (let i = 0; i < words.length; i++) {
+        let joined = ""
+        for (let j = i; j < words.length && joined.length <= candidate.length + maxDifference; j++) {
+            joined += words[j]
+            if (Math.abs(joined.length - candidate.length) > maxDifference) continue
+            if (joined === candidate || similarity(joined, candidate) >= threshold) return true
+        }
     }
 
     return false

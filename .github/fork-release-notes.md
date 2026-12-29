@@ -2,12 +2,22 @@ Built on official FreeShow 1.6.9-beta.1.
 
 New in this version:
 
-- Ctrl+click a word in a Bible with Strong's numbers: see the slide for each output before you present it, and edit its text
-- Four templates for word definitions: word with verse, word, word study and lower third. Copy one to make your own
-- Each output style can use its own word definition template
+Smart scripture (AI):
+
+- "Find that verse where...": describe a verse, and the operator chooses from up to three results
+- While a passage is read, the next verse is ready to show with one key. It can also move on by itself
+- Say "next verse", "go back" or "verse seven" to move around
+- Better with spoken numbers, like "Psalm one eighteen", and with some misheard books and numbers
+- Fewer wrong matches from everyday speech
+- Keys to choose, accept, undo and pause
+
+Strong's definitions:
+
+- See what the root word means, for example that "Havilah" comes from a word that means to twist or whirl. Use {strongs_root} in your own templates
 
 Also in this fork:
 
+- Ctrl+click a word in a Bible with Strong's numbers to see its definition and present it, with templates for each output
 - Slides change faster, also with many songs open
 - Outputs no longer freeze when a new background video starts
 - Uses less memory

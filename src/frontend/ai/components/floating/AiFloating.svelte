@@ -4,8 +4,12 @@
     import MaterialButton from "../../../components/inputs/MaterialButton.svelte"
     import MaterialToggleSwitch from "../../../components/inputs/MaterialToggleSwitch.svelte"
     import Tabs from "../../../components/main/Tabs.svelte"
-    import { activePage, ai, aiSmartAction, aiSttStatus, language, mediaDownloads, settingsTab, sttTempDisabled, sttTranscript } from "../../../stores"
+    import { activePage, activePopup, ai, aiFinder, aiSmartAction, aiSttStatus, language, mediaDownloads, settingsTab, sttTempDisabled, sttTranscript } from "../../../stores"
     import { audioLevelStore, resolveSttEngine, SpeechToText } from "../../stt/stt"
+    import { getSttLanguage } from "../../stt/sttLanguage"
+    import type { AiSettings } from "../../../../types/ai/AiSettings"
+    import { AiManager } from "../../manager/AiManager"
+    import { isTypingTarget } from "../../../utils/shortcutsHelper"
     import AiChat from "./AiChat.svelte"
     import AiRing from "./AiRing.svelte"
     import AiTranscription from "./AiTranscription.svelte"
@@ -88,9 +92,11 @@
     let lastMic = ""
     let lastEngine = ""
 
-    $: engineId = resolveEngineId($ai.stt?.engine, $language)
-    function resolveEngineId(explicit: string | undefined, _locale: string): string {
-        return explicit || resolveSttEngine()
+    // the engine is restarted when the spoken language changes
+    $: engineId = resolveEngineId($ai.stt, $language)
+    function resolveEngineId(stt: AiSettings["stt"], appLanguage: string): string {
+        const engine = stt?.engine || resolveSttEngine()
+        return `${engine}:${getSttLanguage(stt?.engineOptions?.[engine]?.language, appLanguage) || "auto"}`
     }
 
     let sessionToken = 0
@@ -164,6 +170,7 @@
     }
 
     $: isListening = state === "listening"
+    $: if (isListening) AiManager.prepare()
     $: isStarting = state === "processing"
 
     async function enableListening() {
@@ -175,6 +182,40 @@
         if (isEnabled && micDeviceId && !$sttTempDisabled) state = result.ok ? "listening" : "error"
     }
 
+    // SHORTCUTS
+    // before all others, as the number keys can also play slides or change tab
+
+    function shortcuts(e: KeyboardEvent) {
+        if (!isEnabled || $activePopup || e.altKey || e.repeat || isTypingTarget(document.activeElement)) return
+        if (!useShortcut(e)) return
+
+        e.preventDefault()
+        e.stopImmediatePropagation()
+    }
+
+    function useShortcut(e: KeyboardEvent): boolean {
+        if (e.ctrlKey || e.metaKey) {
+            if (e.shiftKey) {
+                if (e.key.toLowerCase() !== "a") return false
+                toggleListening($sttTempDisabled)
+                return true
+            }
+            if (e.key === "Enter") return AiManager.accept()
+            if (e.key === "Backspace") return AiManager.undo()
+            return false
+        }
+
+        if (!$aiFinder || e.shiftKey) return false
+        if (e.key === "0") {
+            AiManager.closeFinder()
+            return true
+        }
+        const index = Number(e.key) - 1
+        if (!$aiFinder.results[index]) return false
+        AiManager.chooseFoundByKey(index)
+        return true
+    }
+
     function openSettings() {
         isOpen = false
         settingsTab.set("ai")
@@ -182,13 +223,13 @@
     }
 </script>
 
-<svelte:window on:keydown={(e) => isOpen && e.key === "Escape" && toggleExpand()} />
+<svelte:window on:keydown|capture={shortcuts} on:keydown={(e) => isOpen && e.key === "Escape" && toggleExpand()} />
 
 {#if isOpen}
     <div class="backdrop" on:mousedown|self={toggleExpand} transition:fade={{ duration: 250 }}></div>
 {/if}
 
-{#if !isOpen && state !== "inactive"}
+{#if $aiFinder || (!isOpen && state !== "inactive")}
     <SmartAction />
 {/if}
 

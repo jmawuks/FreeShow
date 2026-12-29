@@ -4,6 +4,10 @@ import { CHAPTER_PATTERN, JOINER_PATTERN, normalizeBookName, OF_PATTERN, ORDINAL
 export function normalizeReferences(text: string, cacheData: BibleCacheData): string {
     let normalized = text
 
+    // 0. Words between the chapter and the verse: "chapter 13, let's read from verse 4" -> "chapter 13 verse 4"
+    normalized = normalized.replace(new RegExp(`(?<!(?:${VERSE_PATTERN})\\s+\\d*)(\\d)[,.;]?\\s+(?:(?:and|so|now|i|let's|let|us|we|will|want|to|onto|2|you|can|read|reading|start|starting|begin|beginning|look|looking|go|going|down|from|at|with|in|the)\\s+){1,9}(${VERSE_PATTERN})\\b`, "giu"), "$1 $2")
+    normalized = normalized.replace(new RegExp(`(\\d)\\s+(?:through|to)\\s+(?:${VERSE_PATTERN})\\s+(\\d)`, "giu"), "$1-$2")
+
     // 1. Remove punctuation that breaks numbered books and normalize ordinal book prefixes (e.g., "1, john 4" or "first, john" -> "1 john")
     normalized = normalized.replace(new RegExp(`\\b([1-3]|${ORDINAL_PREFIX_PATTERN})\\s*[,.\\-_]\\s*([\\p{L}]+)`, "giu"), "$1 $2")
     normalized = normalized.replace(new RegExp(`\\b(${ORDINAL_PREFIX_PATTERN})\\s+([\\p{L}]+)`, "giu"), (match) => normalizeBookName(match))
@@ -12,6 +16,8 @@ export function normalizeReferences(text: string, cacheData: BibleCacheData): st
     for (const [plural, singular] of Object.entries(PSALM_NORMALIZATION_MAP)) {
         normalized = normalized.replace(new RegExp(`\\b${plural}\\b`, "giu"), singular)
     }
+
+    normalized = joinSpokenHundreds(normalized, cacheData)
 
     // 3. Inverted structure: "verse 16 of John chapter 3" or "16th verse of John chapter 3" -> "John 3:16"
     const invertedRegex = new RegExp(`\\b(?:(?:${THE_PATTERN})\\s+)?(?:${VERSE_PATTERN})?\\s*(\\d+)\\s+(?:(?:${VERSE_PATTERN})\\s+)?(?:${OF_PATTERN})\\s+([1-3]?\\s*[\\p{L}]+?)(?:\\s+(?:${CHAPTER_PATTERN}))?\\s+(\\d+)\\b`, "giu")
@@ -66,6 +72,9 @@ export function normalizeReferences(text: string, cacheData: BibleCacheData): st
 
     // 10. Split concatenated 3- and 4-digit reference numbers (e.g., "John 316" -> "John 3:16", "Psalms 4610" -> "Psalms 46:10")
     normalized = normalized.replace(/\b((?:[1-3]\s+)?[\p{L}]+)\s+(\d{3,4})\b/giu, (match, book, digits) => {
+        // "Psalm 103" is a chapter
+        if (cacheData.referenceIndex.has(`${book.toLowerCase()} ${digits}`)) return match
+
         let chap = 0
         let verse = 0
         if (digits.length === 3) {
@@ -87,6 +96,43 @@ export function normalizeReferences(text: string, cacheData: BibleCacheData): st
     })
 
     return normalized
+}
+
+/** "Psalm 1 18" -> "Psalm 118", "Psalm 1 o 3" -> "Psalm 103", "verse 1 o 5" -> "verse 105" */
+function joinSpokenHundreds(text: string, cacheData: BibleCacheData): string {
+    const verseCount = (chapter: number) => cacheData.referenceIndex.get(`psalm ${chapter}`)?.verseCount || 0
+
+    text = text.replace(/\b(psalm(?: chapter)?|verses?) 1 (?:oh?|0|zero|and) (\d)\b/giu, "$1 10$2")
+    text = text.replace(new RegExp(`\\b(psalm(?: chapter)?) 1 (\\d{1,2})\\b(?=[,.]?(?: (?:${VERSE_PATTERN}) (\\d+))?)`, "giu"), (match, psalm, end, verse) => {
+        const chapter = 100 + Number(end)
+        if (verse) {
+            // "eighteen" is often heard as "eight"
+            const found = [chapter, chapter + 10].find((a, i) => (i === 0 || end.length === 1) && verseCount(a) >= Number(verse))
+            return found ? `${psalm} ${found}` : match
+        }
+        // "Psalm 1 3" is a verse
+        return Number(end) > verseCount(1) && verseCount(chapter) ? `${psalm} ${chapter}` : match
+    })
+    text = text.replace(/\b(psalm(?: chapter)? 119),? 1 (?:oh?|0|zero|and) (\d)\b/giu, "$1 verse 10$2").replace(/\b(psalm(?: chapter)? 119),? 1 (\d{2})\b/giu, "$1 verse 1$2")
+    // only one chapter has that many verses
+    return text.replace(/\b(psalm(?: chapter)? 119,? verses?) 1 (\d{2})\b/giu, "$1 1$2")
+}
+
+const SIMILAR_NUMBERS: { [key: number]: number } = { 13: 30, 14: 40, 15: 50, 16: 60, 17: 70, 18: 80, 19: 90 }
+const similarNumber = (value: number) => SIMILAR_NUMBERS[value] || Number(Object.keys(SIMILAR_NUMBERS).find((a) => SIMILAR_NUMBERS[Number(a)] === value)) || 0
+
+/** "Isaiah 16:19" does not exist, but "sixteen" sounds like "sixty" */
+export function getMisheardReference(book: string, chapter: number, verse: number, cacheData: BibleCacheData): string | null {
+    const options = [
+        [similarNumber(chapter), verse],
+        [chapter, similarNumber(verse)],
+        [similarNumber(chapter), similarNumber(verse)]
+    ]
+    for (const [newChapter, newVerse] of options) {
+        const data = newChapter && newVerse ? cacheData.referenceIndex.get(`${book.toLowerCase()} ${newChapter}`) : null
+        if (data && newVerse <= data.verseCount) return `${data.bookName} ${newChapter}:${newVerse}`
+    }
+    return null
 }
 
 // Resolves single-chapter books dynamically using reference index metadata.

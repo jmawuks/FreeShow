@@ -3,8 +3,9 @@
     import { getShortBibleName } from "../../../components/drawer/bible/scripture"
     import Icon from "../../../components/helpers/Icon.svelte"
     import MaterialButton from "../../../components/inputs/MaterialButton.svelte"
-    import { aiSmartAction, scriptures } from "../../../stores"
+    import { aiFinder, aiSmartAction, scriptures } from "../../../stores"
     import { translateText } from "../../../utils/language"
+    import AiFinder from "./AiFinder.svelte"
     import AiRing from "./AiRing.svelte"
     import ConfidenceMeter from "./ConfidenceMeter.svelte"
 
@@ -22,7 +23,9 @@
     </div>
 {/if} -->
 
-{#if smartAction}
+{#if $aiFinder}
+    <AiFinder finder={$aiFinder} />
+{:else if smartAction}
     <div class="ticker-wrap" transition:fly={{ x: 45 + 62 / 2, duration: 200 }}>
         <!-- border-radius: 50px 10px 10px 50px; -->
         <MaterialButton
@@ -54,6 +57,13 @@
                                 <span class="translation">({getShortBibleName($scriptures[smartAction.scriptureTranslation]?.name)})</span>
                             {/if}
                         </span>
+                    {:else if smartAction?.action === "next"}
+                        <Icon id="next" white />
+                        <p>{translateText("ai.up_next")}:</p>
+                        <span style="font-weight: bold;">{smartAction.content}</span>
+                    {:else if smartAction?.action === "clear"}
+                        <Icon id="clear" white />
+                        <p>{translateText("ai.click_to_clear")}</p>
                     {:else if smartAction?.action === "open_scripture"}
                         <Icon id="scripture" white />
 

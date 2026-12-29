@@ -35,7 +35,9 @@ interface LlmSettings {
     model?: string
 }
 
-export type ConfidenceLevels = "ask" | "highest" | "high" | "medium"
+export type ConfidenceLevels = "ask" | "named" | "highest" | "high" | "medium"
 interface AiScriptureSettings {
     confidence?: ConfidenceLevels
+    described?: "ask" | "auto" // verses found from a description
+    reading?: "ask" | "auto" // the next verse, when a passage is read
 }

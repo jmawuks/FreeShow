@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest"
 import type { BibleCacheData } from "./BibleCacheManager"
-import { BibleSearchDetector } from "./BibleSearchDetector"
+import { BibleSearchDetector, removeCommonPhrases } from "./BibleSearchDetector"
 
 function tokenize(text: string): string[] {
     return text
@@ -197,5 +197,18 @@ describe("BibleSearchDetector content matching", () => {
         const result = await detector.findContentMatch("The Lord is my shepherd")
         expect(result?.content).toBe("Psalms 23:1")
         expect(result?.confidence).toBeGreaterThanOrEqual(80)
+    })
+})
+
+describe("removeCommonPhrases", () => {
+    it("removes what is said all the time", () => {
+        expect(removeCommonPhrases("I employ people in the mighty name of Jesus Christ in twenty twenty seven")).toBe("I employ people in")
+        expect(removeCommonPhrases("the name of Jesus in the name of Jesus")).toBe("")
+    })
+
+    it("keeps quotes", () => {
+        expect(removeCommonPhrases("Blessed is he that cometh in the name of the Lord")).toBe("Blessed is he that cometh in the name of the Lord")
+        expect(removeCommonPhrases("the name of the Lord is a strong tower")).toContain("strong tower")
+        expect(removeCommonPhrases("that at the name of Jesus every knee should bow")).toContain("name of Jesus")
     })
 })

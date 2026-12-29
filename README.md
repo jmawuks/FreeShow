@@ -55,9 +55,16 @@ OSIS and Zefania Bibles keep their Strong's numbers when imported. Ctrl+click a 
 
 A [KJV with Strong's numbers](bibles/README.md) is ready to import: [download KJV-Strongs.fsb](https://github.com/jmawuks/FreeShow/releases/latest/download/KJV-Strongs.fsb).
 
-### Change translation by voice
+### Smart scripture by voice
 
-With the smart (AI) features listening, say for example "read that in the NIV" to show the live verse in that translation. The Bible has to be in your library.
+With the smart (AI) features listening:
+
+- **Describe a verse:** say for example "find that verse where God sits on the circle of the earth", and choose from up to three results.
+- **Follow a reading:** the next verse is ready to show while a passage is read, or shows by itself if you turn that on.
+- **Move around:** say "next verse", "go back" or "verse seven".
+- **Change translation:** say for example "read that in the NIV" to show the live verse in that translation. The Bible has to be in your library.
+
+The operator chooses what is shown, unless you set it to be automatic.
 
 ### Updates
 
@@ -66,8 +73,8 @@ The app updates from the [releases of this fork](https://github.com/jmawuks/Free
 To release a new version:
 
 1. After merging a newer official version, set `OFFICIAL_VERSION` in `src/frontend/utils/versions.ts`.
-2. Set the version in `package.json` (`1.6.9-fork.3`, `1.7.0-fork.1`, ...) and update `.github/fork-release-notes.md`.
-3. Push a tag with that version, for example `v1.6.9-fork.3`. GitHub then builds the installer and publishes the release.
+2. Set the version in `package.json` (`1.6.9-fork.4`, `1.7.0-fork.1`, ...) and update `.github/fork-release-notes.md`.
+3. Push a tag with that version, for example `v1.6.9-fork.4`. GitHub then builds the installer and publishes the release.
 
 ## Get Started Using FreeShow
 

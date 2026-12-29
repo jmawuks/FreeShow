@@ -9,7 +9,7 @@ import { clone } from "../../helpers/array"
 import { history } from "../../helpers/history"
 import { getAllNormalOutputs, setOutput } from "../../helpers/output"
 import { checkName } from "../../helpers/show"
-import { fillStrongsItems, getStrongsTemplate, getStrongsTemplateId, isLowerThird, type StrongsValues } from "./strongsTemplates"
+import { fillStrongsItems, getRootIds, getStrongsTemplate, getStrongsTemplateId, isLowerThird, type StrongsValues } from "./strongsTemplates"
 
 export interface StrongsEntry {
     id: string
@@ -19,6 +19,7 @@ export interface StrongsEntry {
     definition: string
     usage: string
     derivation: string
+    root: string // the words it comes from, with their meaning
 }
 
 type Dictionary = { [id: string]: string[] }
@@ -48,11 +49,21 @@ export async function getStrongsEntries(ids: string): Promise<StrongsEntry[]> {
     const uniqueIds = [...new Set(ids.split(" ").filter(Boolean))]
     return Promise.all(
         uniqueIds.map(async (id) => {
-            const dictionary = await loadDictionary(id[0] === "G" ? "greek" : "hebrew")
-            const [word = "", transliteration = "", pronunciation = "", definition = "", usage = "", derivation = ""] = dictionary[id] || []
-            return { id, word, transliteration, pronunciation, definition: cleanText(definition), usage: cleanText(usage), derivation: cleanText(derivation) }
+            const entry = await getEntry(id)
+            const roots = await Promise.all(getRootIds(id, entry.derivation).map(getEntry))
+            const root = roots
+                .filter((a) => a.word && a.definition)
+                .map((a) => `${a.word} ${a.transliteration}: ${a.definition}`)
+                .join(" + ")
+            return { ...entry, root }
         })
     )
+}
+
+async function getEntry(id: string) {
+    const dictionary = await loadDictionary(id[0] === "G" ? "greek" : "hebrew")
+    const [word = "", transliteration = "", pronunciation = "", definition = "", usage = "", derivation = ""] = dictionary[id] || []
+    return { id, word, transliteration, pronunciation, definition: cleanText(definition), usage: cleanText(usage), derivation: cleanText(derivation) }
 }
 
 export interface StrongsContext {
@@ -70,6 +81,7 @@ export function getStrongsValues(entry: StrongsEntry, { word = "", reference = "
         strongs_definition: definition,
         strongs_usage: entry.usage,
         strongs_origin: entry.derivation,
+        strongs_root: entry.root,
         strongs_number: entry.id,
         strongs_language: translateText(entry.id[0] === "G" ? "scripture.strongs_greek" : "scripture.strongs_hebrew"),
         strongs_translated: verse?.word || word,

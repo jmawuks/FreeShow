@@ -2,6 +2,7 @@ import { get } from "svelte/store"
 import { ai, sttTranscript } from "../../stores"
 import { newToast } from "../../utils/common"
 import { AiManager } from "../manager/AiManager"
+import { getKnownWordsCount, getUncutStart } from "./knownWords"
 
 type TranscriptPart = {
     text: string
@@ -35,6 +36,7 @@ export class Transcript {
             if (part.interim) return { ...t, unprocessed: textPart }
 
             const wordCount = part.glue ? 0 : textPart.split(/\s+/).filter(Boolean).length
+            this.finalizedWords += wordCount
             this.pushed = [...this.pushed, { words: wordCount, confidence: part.confidence }].slice(-40)
 
             const separator = t.finalized && !part.glue ? " " : ""
@@ -77,6 +79,8 @@ export class Transcript {
     private static interimTimeout: ReturnType<typeof setTimeout> | null = null
     private static lastSentWords: string[] = []
     private static pushed: PushedWord[] = []
+    // never reset, used to know if the same words are received again
+    private static finalizedWords = 0
 
     private static confidenceOfLast(wordCount: number): number | undefined {
         let sum = 0
@@ -107,44 +111,26 @@ export class Transcript {
 
         const startIdx = this.calculateStartIndex(words)
         const newWordsCount = words.length - startIdx
-        const chunkStartIdx = Math.max(0, startIdx - this.OVERLAP_WORDS)
+        const chunkStartIdx = getUncutStart(words, Math.max(0, startIdx - this.OVERLAP_WORDS))
 
         this.lastSentWords = words
 
         return {
             chunkWithOverlap: words.slice(chunkStartIdx).join(" "),
             newWordsCount,
-            confidence: this.confidenceOfLast(newWordsCount)
+            confidence: this.confidenceOfLast(newWordsCount),
+            words,
+            position: this.finalizedWords + unprocessed.split(/\s+/).filter(Boolean).length
         }
     }
 
     private static resetState() {
         this.lastSentWords = []
         this.pushed = []
-        return { chunkWithOverlap: "", newWordsCount: 0 }
+        return { chunkWithOverlap: "", newWordsCount: 0, words: [] as string[], position: this.finalizedWords }
     }
 
     private static calculateStartIndex(words: string[]): number {
-        if (!this.lastSentWords.length) return 0
-
-        const last = this.lastSentWords.map((w) => w.toLowerCase())
-        const curr = words.map((w) => w.toLowerCase())
-
-        // 1. Direct prefix match
-        let prefixCount = 0
-        while (prefixCount < last.length && prefixCount < curr.length && last[prefixCount] === curr[prefixCount]) {
-            prefixCount++
-        }
-        if (prefixCount > 0 && prefixCount >= last.length - 3) return prefixCount
-
-        // 2. Seam match
-        const maxSeam = Math.min(last.length, curr.length, 30)
-        for (let seam = maxSeam; seam >= 3; seam--) {
-            const tail = last.slice(-seam)
-            const head = curr.slice(0, seam)
-            if (tail.every((w, idx) => w === head[idx])) return seam
-        }
-
-        return 0
+        return getKnownWordsCount(this.lastSentWords, words)
     }
 }

@@ -1624,6 +1624,7 @@
         "search": "Search in the Bible",
         "strongs_usage": "KJV usage",
         "strongs_derivation": "Origin",
+        "strongs_root": "Root word",
         "strongs_missing": "No definition found.",
         "strongs_greek": "Greek",
         "strongs_hebrew": "Hebrew",
@@ -1868,10 +1869,24 @@
         "waiting": "Waiting...",
         "processing": "Processing...",
         "transcription": "Transcription",
+        "spoken_language": "Spoken language",
+        "language_auto": "Detect automatically",
         "auto_present": "Auto present",
         "confidence_ask": "Always ask",
+        "confidence_named": "Only when a verse is named",
         "confidence_highest": "If confident",
         "confidence_high": "If high confidence",
-        "confidence_medium": "If medium confidence"
+        "confidence_medium": "If medium confidence",
+        "described": "When a verse is described",
+        "described_ask": "Operator chooses",
+        "described_auto": "Present if very sure",
+        "reading": "When a passage is read",
+        "reading_ask": "Have the next verse ready",
+        "reading_auto": "Show the next verse",
+        "up_next": "Up next",
+        "looking_for": "Looking for a verse",
+        "none_of_these": "None of these",
+        "click_to_clear": "Click to clear the screen",
+        "shortcuts": "Keys: 1, 2 or 3 to choose a verse, 0 for none. Ctrl+Enter to present the suggestion, Ctrl+Backspace to undo, Ctrl+Shift+A to pause."
     }
 }
