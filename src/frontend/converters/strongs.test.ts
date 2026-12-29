@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest"
+import { getBookDivs } from "./osisBooks"
 import { extractStrongs, markStrongsWords, normalizeStrongs, prepareOsisStrongs, prepareZefaniaStrongs } from "./strongs"
 
 const verseContent = (xml: string) => xml.replace(/^<[^>]*>|<\/[^>]*>$/g, "")
@@ -44,6 +45,20 @@ describe("Zefania", () => {
 })
 
 describe("OSIS", () => {
+    it("writes the divine name in capitals", () => {
+        const xml = '<verse osisID="Ps.23.1"><w lemma="strong:H03068">The <divineName>Lord</divineName></w> and <divineName>Lord’s</divineName> Lord</verse>'
+        expect(extractStrongs(verseContent(prepareOsisStrongs(xml)), 19).text).toBe("The LORD and LORD’s Lord")
+    })
+
+    it("finds books that are grouped by testament", () => {
+        const gen = { "@osisID": "Gen", chapter: [] }
+        const matt = { "@osisID": "Matt", chapter: [] }
+        expect(getBookDivs([{ div: [gen] }, { div: matt }])).toEqual([gen, matt])
+        expect(getBookDivs([gen, matt])).toEqual([gen, matt])
+        expect(getBookDivs(gen)).toEqual([gen])
+        expect(getBookDivs(undefined)).toEqual([])
+    })
+
     it("supports separate verse start and end elements", () => {
         const xml = '<verse osisID="Gen.1.2" sID="Gen.1.2"/><w lemma="strong:H0776" morph="x">And the earth</w> <transChange type="added">was</transChange> <w lemma="strong:H8414">without form</w><note>n</note>.<verse eID="Gen.1.2"/>'
         const prepared = prepareOsisStrongs(xml)
