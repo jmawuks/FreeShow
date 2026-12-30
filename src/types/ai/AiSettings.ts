@@ -40,4 +40,5 @@ interface AiScriptureSettings {
     confidence?: ConfidenceLevels
     described?: "ask" | "auto" // verses found from a description
     reading?: "ask" | "auto" // the next verse, when a passage is read
+    words?: "ask" | "auto" // the meaning of a word in the original language
 }

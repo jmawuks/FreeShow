@@ -9,6 +9,24 @@ import { getMisheardReference, normalizeReferences } from "./references"
 const COMMON_PHRASES = /(?<!\bthat (?:cometh|comes|come) )(?:\b(?:in|by|because of) (?:the|his|your) |^(?:the |his |your )?)(?:(?:mighty|holy|precious|matchless|great) )*name of (?:(?:the|our) lord|jesus)(?:,? jesus)?(?: christ)?(?: of nazareth)?\b|\bin the name(?: of(?: the)?)?$|\btwenty twenty[ -](?:one|two|three|four|five|six|seven|eight|nine)\b|\b20[2-9]\d\b/gi
 export const removeCommonPhrases = (text: string) => text.replace(COMMON_PHRASES, " ").replace(/\s+/g, " ").trim()
 
+const RARE_WORD_WEIGHT = 4
+const MEANINGFUL_WORD_WEIGHT = 3
+/**
+ * "in the glory of God" or "come on, hold on" match a verse perfectly without being a quote from it
+ * @param run most words in a row that are the same
+ * @param weights how rare each of the matching words is
+ */
+export function isEverydaySpeech(run: number, weights: number[]): boolean {
+    const total = weights.reduce((sum, a) => sum + a, 0)
+    const rare = weights.filter((a) => a > RARE_WORD_WEIGHT).length
+    const meaningful = weights.filter((a) => a > MEANINGFUL_WORD_WEIGHT).length
+
+    if (total < 12) return true
+    if (run <= 2) return rare < 2 || meaningful < 4
+    if (run === 3) return rare < 2 || meaningful < 3
+    return false
+}
+
 export class BibleSearchDetector {
     constructor(private cacheData: BibleCacheData) {}
 
@@ -524,10 +542,16 @@ export class BibleSearchDetector {
         }
 
         return {
-            match: { type: "scripture", content: topMatch.ref, confidence, scriptureMatchType: "content" },
+            match: { type: "scripture", content: topMatch.ref, confidence, scriptureMatchType: "content", isWeak: this.isWeak(topMatch.verseId, queryWords, queryWordIds) },
             hasAnyCandidates: true,
             isAmbiguous
         }
+    }
+
+    private isWeak(verseId: number, queryWords: Set<number>, queryWordIds: number[]): boolean {
+        const verseWords = new Set(this.cacheData.verseTokens.subarray(this.cacheData.verseTokensOffsets[verseId], this.cacheData.verseTokensOffsets[verseId + 1]))
+        const weights = [...verseWords].filter((a) => queryWords.has(a)).map((a) => this.cacheData.wordIdf[a])
+        return isEverydaySpeech(this.computePhraseMatch(verseId, queryWordIds).maxRun, weights)
     }
 
     private readonly DEBUG_MODE = false

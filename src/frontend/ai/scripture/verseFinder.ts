@@ -15,6 +15,20 @@ export interface FoundVerse {
     coverage: number // how much of what was said is there
 }
 
+/** everything needed to search, can be stored */
+export interface FinderIndex {
+    bookNames: string[]
+    verseBook: Uint8Array
+    verseChapter: Uint8Array
+    verseNumber: Uint8Array
+    bibleCount: number
+    words: string[]
+    offsets: Uint32Array // where the verses of each word start
+    verses: Uint16Array
+    counts: Uint8Array
+    idf: Float32Array
+}
+
 interface Hints {
     books: Set<number>
     chapter: number
@@ -72,9 +86,9 @@ function getWords(text: string): string[] {
 
 export class VerseFinder {
     private bookNames: string[] = []
-    private verseBook: number[] = []
-    private verseChapter: number[] = []
-    private verseNumber: number[] = []
+    private verseBook: number[] | Uint8Array = []
+    private verseChapter: number[] | Uint8Array = []
+    private verseNumber: number[] | Uint8Array = []
     private verseIds = new Map<number, number>()
     private bibleCount = 0
 
@@ -97,9 +111,9 @@ export class VerseFinder {
                     if (!isFirst) continue
                     id = this.verseBook.length
                     this.verseIds.set(key, id)
-                    this.verseBook.push(bookNumber)
-                    this.verseChapter.push(Number(chapter.number))
-                    this.verseNumber.push(Number(verse.number))
+                    ;(this.verseBook as number[]).push(bookNumber)
+                    ;(this.verseChapter as number[]).push(Number(chapter.number))
+                    ;(this.verseNumber as number[]).push(Number(verse.number))
                 }
 
                 const unique = new Set<string>()
@@ -114,17 +128,60 @@ export class VerseFinder {
     }
 
     /** packs the index, nothing can be added after this */
-    finish(bibleCount: number) {
-        if (!this.building) return
-        this.bibleCount = bibleCount
+    finish(bibleCount: number): FinderIndex | null {
+        if (!this.building) return null
 
         const total = this.verseBook.length
-        for (const [word, verses] of this.building) {
+        const size = [...this.building.values()].reduce((sum, a) => sum + a.size, 0)
+        const wordCount = this.building.size
+        const index: FinderIndex = {
+            bookNames: Array.from(this.bookNames, (a) => a || ""),
+            verseBook: Uint8Array.from(this.verseBook),
+            verseChapter: Uint8Array.from(this.verseChapter),
+            verseNumber: Uint8Array.from(this.verseNumber),
+            bibleCount,
+            words: [...this.building.keys()],
+            offsets: new Uint32Array(wordCount + 1),
+            verses: new Uint16Array(size),
+            counts: new Uint8Array(size),
+            idf: new Float32Array(wordCount)
+        }
+
+        let position = 0
+        let wordIndex = 0
+        for (const verses of this.building.values()) {
             // how common the word is, a rare translation choice should not make a common word look rare
             let frequency = 0
-            verses.forEach((count) => (frequency += count / bibleCount))
-            this.words.set(word, { verses: Uint16Array.from(verses.keys()), counts: Uint8Array.from(verses.values()), idf: Math.log(1 + total / (frequency + 1)) })
+            for (const [id, count] of verses) {
+                frequency += count / bibleCount
+                index.verses[position] = id
+                index.counts[position] = count
+                position++
+            }
+            index.idf[wordIndex++] = Math.log(1 + total / (frequency + 1))
+            index.offsets[wordIndex] = position
         }
+
+        this.use(index)
+        return index
+    }
+
+    static fromIndex(index: FinderIndex) {
+        const finder = new VerseFinder()
+        finder.use(index)
+        return finder
+    }
+
+    private use(index: FinderIndex) {
+        this.bookNames = index.bookNames
+        this.verseBook = index.verseBook
+        this.verseChapter = index.verseChapter
+        this.verseNumber = index.verseNumber
+        this.bibleCount = index.bibleCount
+        index.words.forEach((word, i) => {
+            const [start, end] = [index.offsets[i], index.offsets[i + 1]]
+            this.words.set(word, { verses: index.verses.subarray(start, end), counts: index.counts.subarray(start, end), idf: index.idf[i] })
+        })
         this.building = null
         this.verseIds.clear()
     }
@@ -138,6 +195,7 @@ export class VerseFinder {
         const hints: Hints = { books: new Set(), chapter: 0, verse: 0 }
         const spoken = ` ${getWords(normalizeNumbers(text, this.bookNames.filter(Boolean))).join(" ")} `
         this.bookNames.forEach((name, number) => {
+            if (!name) return
             const plain = getWords(name).join(" ")
             // most book names are also names of people: "in Joshua" is the book, "told Joshua" is not
             const match = spoken.match(new RegExp(` (?:in|from|of|book) (?:the )?(?:book of )?${plain.replace(/^psalms$/, "psalms?")}(?: (?:chapter )?(\\d+))?(?: (?:verse )?(\\d+))?(?= )`)) || spoken.match(new RegExp(` ${plain.replace(/^psalms$/, "psalms?")} (?:chapter )?(\\d+)(?: (?:verse )?(\\d+))?(?= )`))

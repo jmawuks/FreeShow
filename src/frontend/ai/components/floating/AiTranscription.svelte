@@ -109,15 +109,17 @@
                             }}
                         />
 
-                        <!-- open -->
-                        <MaterialButton
-                            icon="scripture"
-                            title="main.open"
-                            style="padding: 6px;"
-                            on:click={() => {
-                                startScripture({ id: suggestion.scriptureTranslation, reference: suggestion.content, play: false })
-                            }}
-                        />
+                        {#if suggestion.action !== "word"}
+                            <!-- open -->
+                            <MaterialButton
+                                icon="scripture"
+                                title="main.open"
+                                style="padding: 6px;"
+                                on:click={() => {
+                                    startScripture({ id: suggestion.scriptureTranslation, reference: suggestion.content, play: false })
+                                }}
+                            />
+                        {/if}
                     {/if}
                     <MaterialButton icon="delete" title="actions.remove" style="padding: 6px;" on:click={() => removeSuggestion(suggestion.id)} />
                 </div>
