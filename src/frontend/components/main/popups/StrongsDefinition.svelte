@@ -43,9 +43,11 @@
     addDefaultStrongsTemplates()
 
     $: targets = $outputs && $styles && getStrongsTargets(getAllNormalOutputs())
-    let targetIndex = 0
-    $: styleId = targets[targetIndex]?.styleId || ""
+    let selectedStyleId: string | null = null
+    $: styleId = (targets.find((a) => a.styleId === selectedStyleId) || targets[0])?.styleId || ""
     $: templateId = $styles && $templates && $scriptureSettings && getStyleStrongsTemplateId(styleId)
+    // each output with its own template
+    $: previews = $styles && $templates && $scriptureSettings && targets.map((a) => ({ ...a, templateId: getStyleStrongsTemplateId(a.styleId) }))
     $: templatesList = sortByName(keysToID($templates).filter((a) => isStrongsTemplate(a)))
 
     // the preview is created again when anything in it changes, so the text size is correct
@@ -114,19 +116,23 @@
 
         {#if selected && values}
             <div class="slide">
-                {#if targets.length > 1}
-                    <div class="targets">
-                        {#each targets as target, i}
-                            <MaterialButton variant="outlined" isActive={targetIndex === i} on:click={() => (targetIndex = i)} small>{target.name}</MaterialButton>
-                        {/each}
-                    </div>
-                {/if}
-
-                <div class="preview">
-                    {#key JSON.stringify(values) + templateId}
-                        <TemplateSlide {templateId} template={getPreview(templateId, values, $templates)} preview />
-                    {/key}
+                <div class="targets" class:multiple={previews.length > 1}>
+                    {#each previews as target (target.styleId)}
+                        <!-- svelte-ignore a11y-click-events-have-key-events -->
+                        <div class="target" class:selected={previews.length > 1 && target.styleId === styleId} on:click={() => (selectedStyleId = target.styleId)} role="none">
+                            {#if previews.length > 1}<p class="name"><b>{target.name}</b></p>{/if}
+                            <div class="preview">
+                                {#key JSON.stringify(values) + target.templateId}
+                                    <TemplateSlide templateId={target.templateId} template={getPreview(target.templateId, values, $templates)} preview />
+                                {/key}
+                            </div>
+                        </div>
+                    {/each}
                 </div>
+
+                {#if previews.length > 1}
+                    <p class="faded"><T id="scripture.strongs_template_for" />: <b>{previews.find((a) => a.styleId === styleId)?.name || ""}</b></p>
+                {/if}
 
                 <div class="templates">
                     {#each templatesList as template (template.id)}
@@ -234,7 +240,35 @@
         overflow: hidden;
     }
 
-    .targets,
+    .targets {
+        display: grid;
+        gap: 8px;
+
+        max-height: 420px;
+        overflow-y: auto;
+    }
+    .targets.multiple {
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+    }
+    .target {
+        min-width: 0;
+        padding: 6px;
+        border: 1px solid transparent;
+        border-radius: 8px;
+    }
+    .multiple .target {
+        cursor: pointer;
+        border-color: var(--primary-lighter);
+    }
+    .multiple .target.selected {
+        border-color: var(--secondary);
+    }
+    .name {
+        margin-bottom: 6px;
+        overflow: hidden;
+        text-overflow: ellipsis;
+    }
+
     .buttons {
         display: flex;
         gap: 8px;

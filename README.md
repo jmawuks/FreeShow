@@ -60,12 +60,12 @@ A [KJV with Strong's numbers](bibles/README.md) is ready to import: [download KJ
 With the smart (AI) features listening:
 
 - **Describe a verse:** say for example "find that verse where God sits on the circle of the earth", and choose from up to three results.
-- **Follow a reading:** the next verse is ready to show while a passage is read, or shows by itself if you turn that on.
+- **Follow a reading:** the next verse shows by itself while a passage is read, or is only made ready if you prefer that.
 - **Move around:** say "next verse", "go back" or "verse seven".
 - **Look up a word:** say for example "take the meaning of Havilah" or "what is the Greek word for love" to show its Strong's definition. This needs the KJV with Strong's numbers.
 - **Change translation:** say for example "read that in the NIV" to show the live verse in that translation. The Bible has to be in your library.
 
-The operator chooses what is shown, unless you set it to be automatic.
+Verses that are named, read or clearly described show by themselves, and the operator chooses the rest. Each of these can be changed in the Smart settings.
 
 ### Updates
 
@@ -74,8 +74,8 @@ The app updates from the [releases of this fork](https://github.com/jmawuks/Free
 To release a new version:
 
 1. After merging a newer official version, set `OFFICIAL_VERSION` in `src/frontend/utils/versions.ts`.
-2. Set the version in `package.json` (`1.6.9-fork.5`, `1.7.0-fork.1`, ...) and update `.github/fork-release-notes.md`.
-3. Push a tag with that version, for example `v1.6.9-fork.5`. GitHub then builds the installer and publishes the release.
+2. Set the version in `package.json` (`1.6.9-fork.6`, `1.7.0-fork.1`, ...) and update `.github/fork-release-notes.md`.
+3. Push a tag with that version, for example `v1.6.9-fork.6`. GitHub then builds the installer and publishes the release.
 
 ## Get Started Using FreeShow
 

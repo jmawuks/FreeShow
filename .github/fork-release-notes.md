@@ -2,16 +2,19 @@ Built on official FreeShow 1.6.9-beta.1.
 
 New in this version:
 
-- Look up a word by voice: say "take the meaning of Havilah" or "what is the Greek word for love", and the operator can show its Strong's definition. Needs the KJV with Strong's numbers
-- Fewer verse suggestions from everyday speech and prayer
-- "Find that verse" is ready right after opening. The first start still takes a little longer
+- Fixed: choosing a lower third for Strong's definitions could change the template of another output. If yours are swapped, Ctrl+click a word and choose them again
+- See all outputs side by side, each with its own template, when presenting a word
+- New defaults for smart scripture: verses that are named, clearly described or read aloud show by themselves. If you have not changed these settings and want the operator to choose, change them in Settings > Smart
 
 Also in this fork:
 
 Smart scripture (AI):
 
-- "Find that verse where...": describe a verse, and the operator chooses from up to three results
-- While a passage is read, the next verse is ready to show with one key. It can also move on by itself
+- Look up a word by voice: say "take the meaning of Havilah" or "what is the Greek word for love", and the operator can show its Strong's definition. Needs the KJV with Strong's numbers
+- Fewer verse suggestions from everyday speech and prayer
+- "Find that verse" is ready right after opening. The first start still takes a little longer
+- "Find that verse where...": describe a verse, and choose from up to three results
+- While a passage is read, the next verse shows by itself, or is made ready to show with one key
 - Say "next verse", "go back" or "verse seven" to move around
 - Better with spoken numbers, like "Psalm one eighteen", and with some misheard books and numbers
 - Keys to choose, accept, undo and pause

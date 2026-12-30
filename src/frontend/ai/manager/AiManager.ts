@@ -20,6 +20,7 @@ import { getReading, isAlmostRead, toReadingWords } from "../scripture/reading"
 import { isReferenceWithin } from "../scripture/references"
 import type { FoundVerse } from "../scripture/verseFinder"
 import { getFinderBibleIds, getVerseFinder } from "../scripture/verseFinderIndex"
+import { getAiScriptureSettings } from "../scripture/scriptureSettings"
 import { findQuote, findVerseRequest } from "../scripture/verseRequest"
 import { findVersionRequest } from "../scripture/versionCommand"
 import { lookUpWord, type LookedUpWord } from "../scripture/wordLookup"
@@ -358,7 +359,7 @@ export class AiManager {
 
     private static MAX_AUTO_PLAY_INTERVAL = 30000
     private static shouldAutoPlay(match: MatchResult): boolean {
-        const setting = get(ai).scripture?.confidence || "ask"
+        const setting = getAiScriptureSettings(get(ai)).confidence
         if (match.type === "scripture" && match.explicit && !match.scriptureIsNewTranslation && setting !== "ask") {
             this.listenToOutput()
             return true
@@ -380,7 +381,7 @@ export class AiManager {
         // skip if the output was manually updated recently
         if (this.lastOutputUpdate && now - this.lastOutputUpdate < this.MAX_AUTO_PLAY_INTERVAL) return false
 
-        const confidence = get(ai)[match.type]?.confidence || "ask"
+        const confidence = getAiScriptureSettings(get(ai)).confidence
         if (confidence === "ask") return false
 
         const autoPlay = match.confidence > this.getConfidenceScore(confidence)
@@ -526,7 +527,7 @@ export class AiManager {
         if (this.settling?.reference === reference) return
         if (this.settling) clearTimeout(this.settling.timer)
         this.settling = null
-        if (!reference || get(ai).scripture?.described !== "auto") return
+        if (!reference || getAiScriptureSettings(get(ai)).described !== "auto") return
 
         const timer = setTimeout(() => {
             this.settling = null
@@ -674,7 +675,7 @@ export class AiManager {
         }
         this.finderHandledAt = this.position
 
-        const isAuto = get(ai).scripture?.words === "auto" && found.isOnScreen && (!request.isUnsure || found.isName) && !get(outLocked)
+        const isAuto = getAiScriptureSettings(get(ai)).words === "auto" && found.isOnScreen && (!request.isUnsure || found.isName) && !get(outLocked)
         this.addSuggestion({ id: uid(5), timestamp: Date.now(), action: isAuto ? "presented" : "word", content: found.name, confidence: 0, ...(isAuto ? {} : { trigger: () => this.presentWord(found) }) })
         if (isAuto) this.presentWord(found)
         this.lastMatch = Date.now()
@@ -722,7 +723,7 @@ export class AiManager {
         if (command?.type !== "clear" || !this.getLiveScripture() || get(outLocked)) return false
         this.commandPosition = command.position
 
-        const setting = get(ai).scripture?.confidence || "ask"
+        const setting = getAiScriptureSettings(get(ai)).confidence
         const trigger = () => {
             this.storePrevious("")
             this.pending = { content: "", time: 0 }
@@ -829,7 +830,7 @@ export class AiManager {
             this.nextVerse = { from: live, reference: isSameChapter ? reference : "", words: isSameChapter ? await this.getVerseWords(reference, tabId) : [] }
             if (this.nextVerse.reference && this.getLiveReference() === live) this.suggestNext(this.nextVerse.reference)
         }
-        if (get(ai).scripture?.reading !== "auto" || this.nextVerse.from !== live || !this.nextVerse.reference || this.getLiveReference() !== live) return
+        if (getAiScriptureSettings(get(ai)).reading !== "auto" || this.nextVerse.from !== live || !this.nextVerse.reference || this.getLiveReference() !== live) return
 
         // has continued to the next verse, or is reading many verses in a row
         const hasContinued = getReading(heard, this.nextVerse.words).score > score && this.position - this.readingPosition < this.READING_WORDS
