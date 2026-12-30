@@ -50,6 +50,7 @@ export class AiManager {
         const isCancelled = () => searchId !== this.latestSearchId
 
         this.position = chunk.position || 0
+        this.isQuoting = this.QUOTING.test(chunk.chunkWithOverlap)
         if (this.detectClear(chunk)) return
         if (await this.detectWord(chunk)) return
         if (isCancelled()) return
@@ -205,7 +206,8 @@ export class AiManager {
         // reference type matches stays on the active scripture
         if (match.scriptureMatchType !== "content") return match
 
-        let highestConfidence = match.confidence || 0
+        // a real quote in another translation is better than everyday words in this one
+        let highestConfidence = match.isWeak ? 0 : match.confidence || 0
 
         // Non-blocking concurrent scan
         Promise.all(
@@ -248,7 +250,8 @@ export class AiManager {
             this.returnedTo = match.content
             this.mentionedPosition = this.position
         }
-        if (this.isWeakGuess(match) || this.isIgnored(match) || this.isReadingOther(match)) return
+        if (this.isWeakGuess(match) || this.isEverydaySpeech(match) || this.isIgnored(match) || this.isReadingOther(match)) return
+        if (match.type === "scripture") this.passages.set(match.content.split(":")[0], Date.now())
 
         if (match.type !== "scripture" && match.type !== "scripture_version") return // WIP only scripture is implemented
 
@@ -310,6 +313,18 @@ export class AiManager {
         if (match.scriptureMatchType !== "content" || match.confidence >= this.GUESS_CONFIDENCE) return false
         const [chapter, verse] = match.content.split(":")
         return parseInt(verse) !== this.spokenVerse && this.getLiveReference().split(":")[0] !== chapter
+    }
+
+    // the same words are enough if a verse is expected: it is in the passage being taught, or "the Bible says" was said
+    private static QUOTING = /\b(?:(?:bible|scriptures?|word of god|jesus|psalmist|apostle|paul) (?:says?|said|declares?|tells us)|(?:it is|it's) written|written that)\b/i
+    private static isQuoting = false
+    private static PASSAGE_TIME = 5 * 60 * 1000
+    private static passages = new Map<string, number>()
+    private static isEverydaySpeech(match: MatchResult): boolean {
+        if (!match.isWeak || match.explicit || this.isQuoting) return false
+        const chapter = match.content.split(":")[0]
+        const isInPassage = Date.now() - (this.passages.get(chapter) ?? -Infinity) < this.PASSAGE_TIME
+        return !isInPassage && this.getLiveReference().split(":")[0] !== chapter
     }
 
     // a phrase used again and again should not keep suggesting the same verse

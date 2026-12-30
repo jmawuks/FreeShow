@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest"
 import { normalizeNumbers } from "./numbers"
 import { findBackToBook, findMoveCommand } from "./moveCommand"
 import { stem, VerseFinder } from "./verseFinder"
+import { getIndexKey, isUsable } from "./verseFinderStorage"
 import { findQuote, findVerseRequest } from "./verseRequest"
 import { findVersionRequest } from "./versionCommand"
 
@@ -24,12 +25,12 @@ const easy: typeof kjv = [
 function createFinder() {
     const finder = new VerseFinder()
     ;[kjv, easy].forEach((verses, i) => verses.forEach(([name, book, chapter, number, text]) => finder.addBook({ name, chapters: [{ number: chapter, verses: [{ number, text }] }] }, book, i === 0)))
-    finder.finish(2)
-    return finder
+    const index = finder.finish(2)!
+    return { finder, index }
 }
 
 describe("VerseFinder", () => {
-    const finder = createFinder()
+    const finder = createFinder().finder
     const find = (text: string) => {
         const found = finder.search(text)[0]
         return found ? `${finder.getBookName(found.book)} ${found.chapter}:${found.verse}` : null
@@ -118,5 +119,27 @@ describe("findQuote", () => {
         expect(findQuote(words("that's why the Bible says a good name is better than riches and"))[1]).toBe("a good name is better than riches and")
         expect(findQuote(words("the Bible says a good name is better"))).toEqual([])
         expect(findQuote(words("he said a good name is better than riches and more"))).toEqual([])
+    })
+})
+
+describe("stored index", () => {
+    it("finds the same", () => {
+        const { finder, index } = createFinder()
+        const stored = VerseFinder.fromIndex(structuredClone(index))
+        const texts = ["the woman who touched the hem of his garment", "Peter walked on the water", "in Genesis the gold in Havilah", "Jesus wept"]
+        texts.forEach((text) => {
+            expect(finder.search(text).length, text).toBeGreaterThan(0)
+            expect(stored.search(text)).toEqual(finder.search(text))
+        })
+        expect(stored.getBookName(40)).toBe("Matthew")
+    })
+
+    it("is only used for the same Bibles", () => {
+        const { index } = createFinder()
+        const key = getIndexKey([{ id: "a", name: "KJV" }])
+        expect(isUsable({ key, created: 1000, index }, key, 2000)).toBe(true)
+        expect(isUsable({ key, created: 1000, index }, getIndexKey([{ id: "b", name: "NIV" }]), 2000)).toBe(false)
+        expect(isUsable({ key, created: 1000, index }, key, 1000 + 31 * 24 * 60 * 60 * 1000)).toBe(false)
+        expect(isUsable(undefined, key)).toBe(false)
     })
 })

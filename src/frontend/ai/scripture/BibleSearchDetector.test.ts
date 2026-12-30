@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest"
 import type { BibleCacheData } from "./BibleCacheManager"
-import { BibleSearchDetector, removeCommonPhrases } from "./BibleSearchDetector"
+import { BibleSearchDetector, isEverydaySpeech, removeCommonPhrases } from "./BibleSearchDetector"
 
 function tokenize(text: string): string[] {
     return text
@@ -210,5 +210,18 @@ describe("removeCommonPhrases", () => {
         expect(removeCommonPhrases("Blessed is he that cometh in the name of the Lord")).toBe("Blessed is he that cometh in the name of the Lord")
         expect(removeCommonPhrases("the name of the Lord is a strong tower")).toContain("strong tower")
         expect(removeCommonPhrases("that at the name of Jesus every knee should bow")).toContain("name of Jesus")
+    })
+})
+
+describe("isEverydaySpeech", () => {
+    it("needs more than a few common words", () => {
+        expect(isEverydaySpeech(4, [4.4, 2.6])).toBe(true) // to the glory of God
+        expect(isEverydaySpeech(2, [5.1, 2.8, 2.9, 3.6])).toBe(true) // hold on, come on
+        expect(isEverydaySpeech(3, [3.1, 3.3, 3.8, 7.8, 2.5])).toBe(true) // if it happened to us
+    })
+    it("keeps quotes", () => {
+        expect(isEverydaySpeech(3, [4.8, 5.7, 5.6, 2.1])).toBe(false) // a very present help
+        expect(isEverydaySpeech(4, [7.9, 5.3, 2.5, 2.2])).toBe(false) // absent from the body
+        expect(isEverydaySpeech(2, [5.5, 3.1, 4.6, 4.6, 2])).toBe(false) // Isaac sowed in the land in the same year
     })
 })

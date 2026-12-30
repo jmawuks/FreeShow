@@ -4,6 +4,7 @@ import { keysToID } from "../../components/helpers/array"
 import { requestMain } from "../../IPC/main"
 import { scriptures } from "../../stores"
 import { VerseFinder, type FinderBible } from "./verseFinder"
+import { getIndexKey, loadStoredIndex, storeIndex } from "./verseFinderStorage"
 
 // different kinds of wording first, more than these does not find more
 const ENGLISH_BIBLES = ["KJV", "NIV", "NLT", "EASY", "MSG", "NKJV", "AMP", "GNT", "ESV", "CSB", "NET", "NASB", "BBE", "BSB", "WEB", "HCSB", "ASV", "NRSV", "RSV", "TPT"]
@@ -33,6 +34,14 @@ async function load() {
 
     try {
         const startTime = performance.now()
+        const key = getIndexKey(ids.map((id) => ({ id, name: get(scriptures)[id]?.name || "" })))
+        const stored = await loadStoredIndex(key)
+        if (stored) {
+            finder = VerseFinder.fromIndex(stored)
+            console.info(`Verse finder ready: stored, in ${Math.round(performance.now() - startTime)}ms`)
+            return
+        }
+
         const newFinder = new VerseFinder()
         let count = 0
         for (const id of ids) {
@@ -57,8 +66,10 @@ async function load() {
         }
         if (!count) return
 
-        newFinder.finish(count)
+        const index = newFinder.finish(count)
         finder = newFinder
+        // try again the next time if a Bible could not be read
+        if (index && count === ids.length) storeIndex(key, index)
         console.info(`Verse finder ready: ${count} Bibles in ${Math.round(performance.now() - startTime)}ms`)
     } catch (err) {
         console.error("Could not load the verse finder:", err)

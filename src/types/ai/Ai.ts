@@ -14,6 +14,7 @@ export interface MatchResult {
 
     explicit?: boolean // the verse was named, not guessed from the words
     scriptureMatchType?: "content"
+    isWeak?: boolean // the matching words are also said in everyday speech
     scriptureTranslation?: string
     scriptureIsNewTranslation?: boolean
     scriptureIsRequestedTranslation?: boolean // asked for by the speaker
