@@ -94,7 +94,7 @@ export function getStrongsValues(entry: StrongsEntry, { word = "", reference = "
     }
 }
 
-/** the outputs can look different, those with the same style share the template */
+/** the outputs can look different, those with the same style share the template (the order never depends on the template, as it is used to choose them) */
 export function getStrongsTargets(outputs: Output[]) {
     const targets: { styleId: string; name: string }[] = []
     outputs.forEach(({ style, name }) => {
@@ -103,9 +103,7 @@ export function getStrongsTargets(outputs: Output[]) {
         if (existing) existing.name += `, ${name}`
         else targets.push({ styleId, name })
     })
-    // the first is used for new shows, that should not be a lower third
-    const isLow = ({ styleId }: { styleId: string }) => isLowerThird(getStrongsTemplate(getStyleStrongsTemplateId(styleId), get(templates)))
-    return [...targets.filter((a) => !isLow(a)), ...targets.filter(isLow)]
+    return targets
 }
 
 export function getStyleStrongsTemplateId(styleId: string) {
@@ -122,7 +120,9 @@ export function setStrongsTemplate(styleId: string, templateId: string) {
 }
 
 function getMainTemplateId() {
-    return getStyleStrongsTemplateId(getStrongsTargets(getAllNormalOutputs())[0]?.styleId || "")
+    const templateIds = getStrongsTargets(getAllNormalOutputs()).map((a) => getStyleStrongsTemplateId(a.styleId))
+    // used for new shows, that should not be a lower third
+    return templateIds.find((id) => !isLowerThird(getStrongsTemplate(id, get(templates)))) || templateIds[0] || getStyleStrongsTemplateId("")
 }
 
 export function presentStrongs(values: StrongsValues) {

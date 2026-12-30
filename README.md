@@ -60,12 +60,12 @@ A [KJV with Strong's numbers](bibles/README.md) is ready to import: [download KJ
 With the smart (AI) features listening:
 
 - **Describe a verse:** say for example "find that verse where God sits on the circle of the earth", and choose from up to three results.
-- **Follow a reading:** the next verse is ready to show while a passage is read, or shows by itself if you turn that on.
+- **Follow a reading:** the next verse shows by itself while a passage is read, or is only made ready if you prefer that.
 - **Move around:** say "next verse", "go back" or "verse seven".
 - **Look up a word:** say for example "take the meaning of Havilah" or "what is the Greek word for love" to show its Strong's definition. This needs the KJV with Strong's numbers.
 - **Change translation:** say for example "read that in the NIV" to show the live verse in that translation. The Bible has to be in your library.
 
-The operator chooses what is shown, unless you set it to be automatic.
+Verses that are named, read or clearly described show by themselves, and the operator chooses the rest. Each of these can be changed in the Smart settings.
 
 ### Updates
 

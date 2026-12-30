@@ -4,8 +4,9 @@
     import Tip from "../../../components/main/Tip.svelte"
     import { ai } from "../../../stores"
     import { translateText } from "../../../utils/language"
+    import { getAiScriptureSettings } from "../../scripture/scriptureSettings"
 
-    $: settings = $ai.scripture || {}
+    $: settings = getAiScriptureSettings($ai)
 
     function updateValue(key: string, value: any) {
         ai.update((a) => {
@@ -41,9 +42,9 @@
 
 <Title label="tabs.scripture" icon="scripture" />
 
-<MaterialDropdown label="ai.auto_present" options={confidenceOptions} value={settings.confidence || "ask"} on:change={(e) => updateValue("confidence", e.detail)} />
-<MaterialDropdown label="ai.described" options={describedOptions} value={settings.described || "ask"} on:change={(e) => updateValue("described", e.detail)} />
-<MaterialDropdown label="ai.reading" options={readingOptions} value={settings.reading || "ask"} on:change={(e) => updateValue("reading", e.detail)} />
-<MaterialDropdown label="ai.words" options={wordsOptions} value={settings.words || "ask"} on:change={(e) => updateValue("words", e.detail)} />
+<MaterialDropdown label="ai.auto_present" options={confidenceOptions} value={settings.confidence} on:change={(e) => updateValue("confidence", e.detail)} />
+<MaterialDropdown label="ai.described" options={describedOptions} value={settings.described} on:change={(e) => updateValue("described", e.detail)} />
+<MaterialDropdown label="ai.reading" options={readingOptions} value={settings.reading} on:change={(e) => updateValue("reading", e.detail)} />
+<MaterialDropdown label="ai.words" options={wordsOptions} value={settings.words} on:change={(e) => updateValue("words", e.detail)} />
 
 <Tip type="info" value="ai.shortcuts" top={10} />
