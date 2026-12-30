@@ -74,8 +74,8 @@ The app updates from the [releases of this fork](https://github.com/jmawuks/Free
 To release a new version:
 
 1. After merging a newer official version, set `OFFICIAL_VERSION` in `src/frontend/utils/versions.ts`.
-2. Set the version in `package.json` (`1.6.9-fork.5`, `1.7.0-fork.1`, ...) and update `.github/fork-release-notes.md`.
-3. Push a tag with that version, for example `v1.6.9-fork.5`. GitHub then builds the installer and publishes the release.
+2. Set the version in `package.json` (`1.6.9-fork.6`, `1.7.0-fork.1`, ...) and update `.github/fork-release-notes.md`.
+3. Push a tag with that version, for example `v1.6.9-fork.6`. GitHub then builds the installer and publishes the release.
 
 ## Get Started Using FreeShow
 
